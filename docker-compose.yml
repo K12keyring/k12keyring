@@ -1,0 +1,50 @@
+name: k12keyring
+
+# Local demo only. Published ports are bound to loopback so the admin console
+# is not reachable from other machines. Keycloak listens on all interfaces
+# inside the container so Docker's proxy can reach it.
+services:
+  keycloak:
+    image: k12keyring-keycloak:26.8.2
+    build:
+      context: ./keycloak
+    environment:
+      KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-your-google-client-id}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-your-google-client-secret}
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-your-entra-tenant-id}
+      ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-your-entra-application-client-id}
+      ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-your-entra-client-secret}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./keycloak/realm/k12-realm.json:/opt/keycloak/data/import/k12-realm.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/k12keyring-ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+      start_period: 30s
+
+  sample-app:
+    image: k12keyring-sample-app:24.23.0
+    build:
+      context: ./sample-app
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s

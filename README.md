@@ -1,1 +1,179 @@
-# k12keyring
+# K12Keyring
+
+K12Keyring is an open-source identity broker for K-12 schools. This Phase 1 demo runs [Keycloak](https://www.keycloak.org/) as one local realm, with Google and Microsoft Entra as identity providers, and a sample school app that always receives the same profile: **name**, **email**, and **role**.
+
+Keycloak is an Apache-licensed identity and access management project. K12Keyring is not affiliated with the Keycloak project, Google, or Microsoft. Those names are used only to identify what this demo connects to.
+
+The data in this repository is synthetic. There are no real students, staff, schools, or tenants here.
+
+## 15-minute quickstart
+
+You need Docker with Compose v2, and a browser on the same machine. Google and Entra are optional. The demo student works without them.
+
+### 1. Create `.env` (about 2 minutes)
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and set:
+
+| Variable | Where the value comes from |
+| --- | --- |
+| `KEYCLOAK_ADMIN_PASSWORD` | A password you choose. Leave it empty to have the container generate one and print it on first start. |
+| `GOOGLE_CLIENT_ID` | Google Cloud → APIs & Services → Credentials → OAuth client ID |
+| `GOOGLE_CLIENT_SECRET` | Same OAuth client |
+| `ENTRA_TENANT_ID` | Entra app registration → Overview → Directory (tenant) ID |
+| `ENTRA_CLIENT_ID` | Entra app registration → Overview → Application (client) ID |
+| `ENTRA_CLIENT_SECRET` | Entra app registration → Certificates & secrets → the secret **Value** |
+
+`.env` stays on your machine. It is listed in `.gitignore`.
+
+You can skip the Google and Entra values and still sign in as the demo student. Leave the `your-...` placeholders in place until you have a client.
+
+### 2. Register the redirect URIs (about 5 minutes, only for Google or Entra)
+
+Create these clients yourself. This demo does not create cloud accounts.
+
+**Google**
+
+1. In Google Cloud, create an OAuth client ID of type **Web application**.
+2. Add this authorized redirect URI exactly:
+
+   `http://localhost:8080/realms/k12/broker/google/endpoint`
+3. If the consent screen is in testing, add the Google account you will use as a test user.
+4. Paste the client ID and secret into `.env`.
+
+**Microsoft Entra**
+
+1. Create an app registration in a tenant you control. Choose accounts in that single tenant.
+2. Add a **Web** redirect URI exactly:
+
+   `http://localhost:8080/realms/k12/broker/microsoft/endpoint`
+3. Create a client secret and copy its value.
+4. Paste the Directory (tenant) ID, the Application (client) ID, and the secret into `.env`.
+5. Under API permissions, delegated Microsoft Graph `openid`, `profile`, `email`, and `User.Read` are enough.
+6. Under Token configuration, add the optional ID token claim `email` if the account's email does not already appear.
+
+Use the directory GUID in `ENTRA_TENANT_ID`. The words `common`, `organizations`, and `consumers` will not complete sign-in, because the token issuer will not match.
+
+Do not register a real district tenant, and do not sign in with real student or staff accounts. Use a test user you control.
+
+### 3. Start (about 1 minute, plus image download the first time)
+
+```bash
+docker compose up
+```
+
+The first start builds the sample app, pulls pinned images, imports `keycloak/realm/k12-realm.json`, and turns on admin one-time passwords. Wait until the log says `K12Keyring demo is ready.`
+
+| What | URL |
+| --- | --- |
+| Sample school app | http://localhost:3000 |
+| Sign-in pages used by the app | http://localhost:8080 |
+| Admin console, this machine only | http://127.0.0.1:8080/admin |
+
+Compose publishes `8080` and `3000` on `127.0.0.1` only. Another computer on the network cannot open them. To use the admin console on a remote demo host, tunnel it to your own loopback:
+
+```bash
+ssh -L 8080:127.0.0.1:8080 -L 3000:127.0.0.1:3000 <user>@<demo-host>
+```
+
+Then open http://127.0.0.1:3000 and http://127.0.0.1:8080/admin on your computer.
+
+### 4. See the same profile (about 3 minutes)
+
+Open http://localhost:3000.
+
+**Demo student, no Google or Entra account required**
+
+1. Choose **Sign in as the demo student**.
+2. Username `demo.student`, password `demo-student`.
+3. The app shows:
+
+   - Name: Demo Student
+   - Email: demo.student@example.com
+   - Role: student
+
+**Google or Entra**
+
+1. Choose **Sign in with Google** or **Sign in with Microsoft Entra**.
+2. Finish that provider's prompt with a test account you control.
+3. The app shows that account's name and email, and the role `student`.
+
+Phase 1 assigns the realm role `student` to every federated user, and copies email, given name, and family name into the Keycloak user. The sample app reads one shape either way: `name`, `email`, and `role`.
+
+### 5. Confirm admin MFA (about 3 minutes)
+
+1. Open http://127.0.0.1:8080/admin on the same machine.
+2. The admin realm is `master`. The school realm is `k12`. Sign in to `master`.
+3. Username is `KEYCLOAK_ADMIN_USERNAME` (default `admin`). Password is `KEYCLOAK_ADMIN_PASSWORD`, or the generated password printed in the log.
+4. After the password, Keycloak stops on **Configure OTP**. Scan the QR code with an authenticator app and enter the 6-digit code.
+5. The next admin sign-in asks for the current code.
+
+The school realm does not ask students or teachers for a second factor. Only the Keycloak admin account is required to use one in this demo.
+
+Stop the demo with Ctrl+C, then:
+
+```bash
+docker compose down
+```
+
+## How a fresh start rebuilds the realm
+
+`keycloak/realm/k12-realm.json` is the realm. On a new container, Keycloak imports it with `--import-realm` and replaces `${GOOGLE_CLIENT_ID}`, `${GOOGLE_CLIENT_SECRET}`, `${ENTRA_TENANT_ID}`, `${ENTRA_CLIENT_ID}`, and `${ENTRA_CLIENT_SECRET}` from the environment. Those values are not written back into the file.
+
+Keycloak does not import again while that container's data still exists. `docker compose down` removes the container (there is no database volume). The next `docker compose up` imports the realm file again.
+
+```bash
+docker compose down
+docker compose up
+```
+
+Changing the Dockerfile or the startup scripts needs a rebuild:
+
+```bash
+docker compose up --build
+```
+
+Images are pinned: `quay.io/keycloak/keycloak:26.8.2` and `node:24.23.0-alpine`. Nothing uses a `latest` tag.
+
+## What is in the box
+
+```
+README.md
+LICENSE
+SECURITY.md
+docker-compose.yml
+.env.example
+.gitignore
+keycloak/realm/k12-realm.json
+keycloak/Dockerfile
+keycloak/entrypoint.sh
+keycloak/configure-demo.sh
+sample-app/
+```
+
+The sample app is a public OpenID Connect client using authorization code and PKCE. It has no client secret. Keycloak's built-in profile and email scopes supply the name and email. A protocol mapper copies the user attribute `school_role` to the `role` claim. Google and Entra mappers set that attribute to `student` and grant the realm role `student`.
+
+Startup also copies the master realm browser flow to `browser-mfa`, requires the one-time-password form, and sets **Configure OTP** on the admin user until an authenticator is enrolled. The in-container admin CLI used for that setup is only on the container loopback. It is not the admin console.
+
+## Troubleshooting
+
+**Port 8080 or 3000 is already in use.** Stop the other process, or change the host side of the port mapping in `docker-compose.yml`. Keep the host address `127.0.0.1`. If you change the host port, the redirect URIs in Google, Entra, and the realm file must change too.
+
+**Google reports `redirect_uri_mismatch`.** The authorized redirect URI has to be exactly `http://localhost:8080/realms/k12/broker/google/endpoint`.
+
+**Entra sign-in returns to an issuer error.** `ENTRA_TENANT_ID` has to be that app registration's Directory (tenant) ID. Recreate the container after changing `.env` (`docker compose down && docker compose up`) so the realm imports the new value.
+
+**The realm ignored an edit.** Import runs only when the realm is absent. `docker compose down && docker compose up` starts clean.
+
+**The admin console does not open from another machine.** That is intentional. Use the SSH tunnel above.
+
+**The generated admin password scrolled away.** `docker compose logs keycloak` shows it. A new container generates a new one only when `.env` does not set `KEYCLOAK_ADMIN_PASSWORD`.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
+
+Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
