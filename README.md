@@ -52,7 +52,7 @@ Create these clients yourself. This demo does not create cloud accounts.
    `http://localhost:8080/realms/k12/broker/microsoft/endpoint`
 3. Create a client secret and copy its value.
 4. Paste the Directory (tenant) ID, the Application (client) ID, and the secret into `.env`.
-5. Under API permissions, delegated Microsoft Graph `openid`, `profile`, `email`, and `User.Read` are enough.
+5. The app registration needs the Microsoft Graph delegated `User.Read` permission. It is there by default. Grant admin consent if Entra prompts you.
 6. Under Token configuration, add the optional ID token claim `email` if the account's email does not already appear.
 
 Use the directory GUID in `ENTRA_TENANT_ID`. The words `common`, `organizations`, and `consumers` will not complete sign-in, because the token issuer will not match.

@@ -140,7 +140,7 @@
         "clientId": "${ENTRA_CLIENT_ID}",
         "clientSecret": "${ENTRA_CLIENT_SECRET}",
         "tenantId": "${ENTRA_TENANT_ID}",
-        "defaultScope": "openid email profile",
+        "defaultScope": "openid email profile User.Read",
         "syncMode": "FORCE",
         "guiOrder": "2",
         "hideOnLoginPage": "false",
