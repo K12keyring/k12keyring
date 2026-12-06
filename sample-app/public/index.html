@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Sample school app</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="panel">
+    <p class="eyebrow">K12Keyring demo</p>
+    <h1>Sample school app</h1>
+    <p class="lede" id="lede">Sign in once. The app shows the same profile whether the account came from Google, Microsoft Entra, or the local demo student.</p>
+
+    <section id="signed-out">
+      <div class="actions">
+        <button type="button" id="signin-google" data-idp="google">Sign in with Google</button>
+        <button type="button" id="signin-microsoft" data-idp="microsoft">Sign in with Microsoft Entra</button>
+        <button type="button" id="signin-demo" data-idp="">Sign in as the demo student</button>
+      </div>
+      <p class="hint">Demo student username <code>demo.student</code>, password <code>demo-student</code>. This is a synthetic local account, not a real person.</p>
+    </section>
+
+    <section id="profile" hidden>
+      <p class="source" id="profile-source"></p>
+      <dl class="profile">
+        <div>
+          <dt>Name</dt>
+          <dd id="profile-name" data-field="name"></dd>
+        </div>
+        <div>
+          <dt>Email</dt>
+          <dd id="profile-email" data-field="email"></dd>
+        </div>
+        <div>
+          <dt>Role</dt>
+          <dd id="profile-role" data-field="role"></dd>
+        </div>
+      </dl>
+      <details>
+        <summary>Profile claims</summary>
+        <pre id="profile-claims"></pre>
+      </details>
+      <div class="actions">
+        <button type="button" id="signout">Sign out</button>
+      </div>
+    </section>
+
+    <p id="status" class="status" role="status"></p>
+  </main>
+  <noscript>
+    <p>This demo needs JavaScript so the browser can complete the OpenID Connect sign-in.</p>
+  </noscript>
+  <script src="/app.js"></script>
+</body>
+</html>
