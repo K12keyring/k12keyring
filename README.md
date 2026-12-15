@@ -41,6 +41,8 @@ Create these clients yourself. This demo does not create cloud accounts.
 2. Add this authorized redirect URI exactly:
 
    `http://localhost:8080/realms/k12/broker/google/endpoint`
+
+   The port is `KEYCLOAK_PORT`. It is 8080 unless you change it.
 3. If the consent screen is in testing, add the Google account you will use as a test user.
 4. Paste the client ID and secret into `.env`.
 
@@ -50,6 +52,8 @@ Create these clients yourself. This demo does not create cloud accounts.
 2. Add a **Web** redirect URI exactly:
 
    `http://localhost:8080/realms/k12/broker/microsoft/endpoint`
+
+   The port is `KEYCLOAK_PORT`. It is 8080 unless you change it.
 3. Create a client secret and copy its value.
 4. Paste the Directory (tenant) ID, the Application (client) ID, and the secret into `.env`.
 5. The app registration needs the Microsoft Graph delegated `User.Read` permission. It is there by default. Grant admin consent if Entra prompts you.
@@ -73,7 +77,7 @@ The first start builds the sample app, pulls pinned images, imports `keycloak/re
 | Sign-in pages used by the app | http://localhost:8080 |
 | Admin console, this machine only | http://127.0.0.1:8080/admin |
 
-Compose publishes `8080` and `3000` on `127.0.0.1` only. Another computer on the network cannot open them. To use the admin console on a remote demo host, tunnel it to your own loopback:
+Compose publishes `KEYCLOAK_PORT` (8080) and `SAMPLE_APP_PORT` (3000) on `127.0.0.1` only. Another computer on the network cannot open them. Those two `.env` values are the only port settings. Troubleshooting lists what each one changes. To use the admin console on a remote demo host, tunnel it to your own loopback:
 
 ```bash
 ssh -L 8080:127.0.0.1:8080 -L 3000:127.0.0.1:3000 <user>@<demo-host>
@@ -154,15 +158,26 @@ keycloak/configure-demo.sh
 sample-app/
 ```
 
-The sample app is a public OpenID Connect client using authorization code and PKCE. It has no client secret. Keycloak's built-in profile and email scopes supply the name and email. A protocol mapper copies the user attribute `school_role` to the `role` claim. Google and Entra mappers set that attribute to `student` and grant the realm role `student`.
+The sample app is a public OpenID Connect client using authorization code and PKCE. It has no client secret. The browser finishes the code exchange, then `sample-app/server.js` checks the ID token before any profile is shown: the signature against the realm's JWKS, the issuer, the audience, the expiry, and a required nonce. The browser keeps that sign-in only until the token's expiry and asks the server to check it again on the next load. Keycloak's built-in profile and email scopes supply the name and email. A protocol mapper copies the user attribute `school_role` to the `role` claim. Google and Entra mappers set that attribute to `student` and grant the realm role `student`.
 
 Startup also copies the master realm browser flow to `browser-mfa`, requires the one-time-password form, and sets **Configure OTP** on the admin user until an authenticator is enrolled. The in-container admin CLI used for that setup is only on the container loopback. It is not the admin console.
 
 ## Troubleshooting
 
-**Port 8080 or 3000 is already in use.** Stop the other process, or change the host side of the port mapping in `docker-compose.yml`. Keep the host address `127.0.0.1`. If you change the host port, the redirect URIs in Google, Entra, and the realm file must change too.
+**Port 8080 or 3000 is already in use.** Stop the other process, or set `KEYCLOAK_PORT` and `SAMPLE_APP_PORT` in `.env`. Keep the host address `127.0.0.1` in `docker-compose.yml`. Do not publish these ports on `0.0.0.0`.
 
-**Google reports `redirect_uri_mismatch`.** The authorized redirect URI has to be exactly `http://localhost:8080/realms/k12/broker/google/endpoint`.
+`KEYCLOAK_PORT` is the host port for Keycloak. The container still listens on 8080. That value is the only setting for the public hostname in `keycloak/entrypoint.sh` (`--hostname`), the issuer in `/config.json` read by `sample-app/public/app.js`, and `connect-src` in `sample-app/server.js`. `SAMPLE_APP_PORT` is the host port for the sample app. The container still listens on 3000. On startup the entrypoint turns that value into the sample app's exact redirect URIs, web origins, and post-logout redirect URIs, and Keycloak imports them into realm `k12`. You do not edit `keycloak/realm/k12-realm.json`, `sample-app/public/app.js`, `sample-app/server.js`, or `keycloak/entrypoint.sh` to move either port.
+
+Recreate the containers after a port change so the realm imports again:
+
+```bash
+docker compose down
+docker compose up
+```
+
+If you change `KEYCLOAK_PORT`, also change the redirect URI registered at Google and at Microsoft Entra. Use `http://localhost:<KEYCLOAK_PORT>/realms/k12/broker/google/endpoint` and `http://localhost:<KEYCLOAK_PORT>/realms/k12/broker/microsoft/endpoint`.
+
+**Google reports `redirect_uri_mismatch`.** The authorized redirect URI has to be exactly `http://localhost:8080/realms/k12/broker/google/endpoint`. If `KEYCLOAK_PORT` is not 8080, use that port instead.
 
 **Entra sign-in returns to an issuer error.** `ENTRA_TENANT_ID` has to be that app registration's Directory (tenant) ID. Recreate the container after changing `.env` (`docker compose down && docker compose up`) so the realm imports the new value.
 

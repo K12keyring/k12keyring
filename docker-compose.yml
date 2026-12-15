@@ -16,8 +16,12 @@ services:
       ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-your-entra-tenant-id}
       ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-your-entra-application-client-id}
       ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-your-entra-client-secret}
+      # Published host ports. The entrypoint derives Keycloak's hostname and
+      # the realm redirect URIs from these. Container ports stay 8080 and 3000.
+      KEYCLOAK_PORT: ${KEYCLOAK_PORT:-8080}
+      SAMPLE_APP_PORT: ${SAMPLE_APP_PORT:-3000}
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${KEYCLOAK_PORT:-8080}:8080"
     volumes:
       - ./keycloak/realm/k12-realm.json:/opt/keycloak/data/import/k12-realm.json:ro
     healthcheck:
@@ -31,8 +35,13 @@ services:
     image: k12keyring-sample-app:24.23.0
     build:
       context: ./sample-app
+    environment:
+      KEYCLOAK_PORT: ${KEYCLOAK_PORT:-8080}
+      SAMPLE_APP_PORT: ${SAMPLE_APP_PORT:-3000}
+      # Reach Keycloak on the compose network. This is the container port, not KEYCLOAK_PORT.
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${SAMPLE_APP_PORT:-3000}:3000"
     depends_on:
       keycloak:
         condition: service_healthy

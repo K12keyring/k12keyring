@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 (function () {
-  const clientId = "sample-school-app";
-  const issuer = "http://localhost:8080/realms/k12";
   const sessionKey = "k12keyring.session";
   const txKey = "k12keyring.tx";
+
+  let clientId = "";
+  let issuer = "";
+  let currentIdToken = "";
 
   const signedOut = document.getElementById("signed-out");
   const profile = document.getElementById("profile");
@@ -37,14 +39,6 @@
   async function sha256(value) {
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
     return base64url(new Uint8Array(digest));
-  }
-
-  function decodeJwt(token) {
-    const segment = token.split(".")[1];
-    if (!segment) return {};
-    const padded = segment.replace(/-/g, "+").replace(/_/g, "/");
-    const json = atob(padded + "===".slice((padded.length + 3) % 4));
-    return JSON.parse(json);
   }
 
   function roleOf(claims) {
@@ -91,8 +85,30 @@
     profile.hidden = true;
   }
 
+  function dropSession(message) {
+    sessionStorage.removeItem(sessionKey);
+    currentIdToken = "";
+    showSignedOut();
+    if (message) setStatus(message, true);
+  }
+
+  async function loadConfig() {
+    const response = await fetch("/config.json", { cache: "no-store" });
+    if (!response.ok) throw new Error("The sample app could not load its Keycloak address.");
+    const config = await response.json();
+    if (!config || typeof config.issuer !== "string" || !config.issuer || typeof config.clientId !== "string" || !config.clientId) {
+      throw new Error("The sample app could not load its Keycloak address.");
+    }
+    issuer = config.issuer;
+    clientId = config.clientId;
+  }
+
   async function signIn(idp) {
     setStatus("");
+    if (!issuer || !clientId) {
+      setStatus("The sample app could not load its Keycloak address.", true);
+      return;
+    }
     const verifier = base64url(randomBytes(32));
     const state = base64url(randomBytes(16));
     const nonce = base64url(randomBytes(16));
@@ -129,12 +145,43 @@
     return response.json();
   }
 
-  async function userInfo(accessToken) {
-    const response = await fetch(issuer + "/protocol/openid-connect/userinfo", {
-      headers: { Authorization: "Bearer " + accessToken },
+  async function openSession(idToken, nonce) {
+    const response = await fetch("/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ idToken: idToken, nonce: nonce }),
     });
-    if (!response.ok) return {};
-    return response.json();
+    let result = {};
+    try {
+      result = await response.json();
+    } catch {
+      result = {};
+    }
+    if (!response.ok || typeof result.expiresAt !== "number" || !result.claims || typeof result.claims !== "object") {
+      throw new Error(typeof result.error === "string" ? result.error : "Sign-in could not be verified.");
+    }
+    if (result.expiresAt <= Date.now()) {
+      throw new Error("The ID token has expired.");
+    }
+    currentIdToken = idToken;
+    sessionStorage.setItem(sessionKey, JSON.stringify({
+      idToken: idToken,
+      nonce: nonce,
+      expiresAt: result.expiresAt,
+    }));
+    showProfile(result.claims);
+  }
+
+  function readSession() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(sessionKey) || "null");
+      if (!saved || typeof saved.idToken !== "string" || !saved.idToken || typeof saved.nonce !== "string" || !saved.nonce || typeof saved.expiresAt !== "number") {
+        return null;
+      }
+      return saved;
+    } catch {
+      return null;
+    }
   }
 
   function signOut(idToken) {
@@ -151,10 +198,17 @@
   document.getElementById("signin-microsoft").addEventListener("click", () => signIn("microsoft"));
   document.getElementById("signin-demo").addEventListener("click", () => signIn(""));
 
-  let currentIdToken = "";
   document.getElementById("signout").addEventListener("click", () => signOut(currentIdToken));
 
   async function start() {
+    try {
+      await loadConfig();
+    } catch (error) {
+      showSignedOut();
+      setStatus(error.message || "The sample app could not load its Keycloak address.", true);
+      return;
+    }
+
     const params = new URLSearchParams(window.location.search);
     if (params.get("error")) {
       showSignedOut();
@@ -167,9 +221,14 @@
     if (code) {
       signedOut.hidden = true;
       setStatus("Signing in…");
-      const tx = JSON.parse(sessionStorage.getItem(txKey) || "null");
+      let tx = null;
+      try {
+        tx = JSON.parse(sessionStorage.getItem(txKey) || "null");
+      } catch {
+        tx = null;
+      }
       sessionStorage.removeItem(txKey);
-      if (!tx || tx.state !== params.get("state")) {
+      if (!tx || tx.state !== params.get("state") || typeof tx.nonce !== "string" || !tx.nonce) {
         showSignedOut();
         setStatus("Sign-in could not be verified. Start again.", true);
         window.history.replaceState({}, "", redirectUri());
@@ -177,34 +236,35 @@
       }
       try {
         const tokens = await exchangeCode(code, tx);
-        const idClaims = decodeJwt(tokens.id_token);
-        if (idClaims.nonce && idClaims.nonce !== tx.nonce) {
-          throw new Error("Sign-in nonce did not match.");
+        if (typeof tokens.id_token !== "string" || !tokens.id_token) {
+          throw new Error("Sign-in could not be verified.");
         }
-        const info = await userInfo(tokens.access_token);
-        const claims = Object.assign({}, idClaims, info);
-        currentIdToken = tokens.id_token;
-        sessionStorage.setItem(sessionKey, JSON.stringify({
-          idToken: tokens.id_token,
-          claims: claims,
-        }));
         window.history.replaceState({}, "", redirectUri());
-        showProfile(claims);
+        await openSession(tokens.id_token, tx.nonce);
       } catch (error) {
-        showSignedOut();
-        setStatus(error.message || "Sign-in failed.", true);
+        dropSession(error.message || "Sign-in failed.");
         window.history.replaceState({}, "", redirectUri());
       }
       return;
     }
 
-    const saved = JSON.parse(sessionStorage.getItem(sessionKey) || "null");
-    if (saved && saved.claims) {
-      currentIdToken = saved.idToken || "";
-      showProfile(saved.claims);
+    const saved = readSession();
+    if (!saved) {
+      sessionStorage.removeItem(sessionKey);
+      showSignedOut();
       return;
     }
-    showSignedOut();
+    if (saved.expiresAt <= Date.now()) {
+      dropSession("Your sign-in expired. Sign in again.");
+      return;
+    }
+    setStatus("Checking your sign-in…");
+    try {
+      await openSession(saved.idToken, saved.nonce);
+    } catch (error) {
+      const expired = /expired/i.test(error.message || "");
+      dropSession(expired ? "Your sign-in expired. Sign in again." : (error.message || "Sign-in could not be verified."));
+    }
   }
 
   start();
