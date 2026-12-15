@@ -49,13 +49,41 @@ fi
 export KC_BOOTSTRAP_ADMIN_USERNAME="${ADMIN_USER}"
 export KC_BOOTSTRAP_ADMIN_PASSWORD="${ADMIN_PASSWORD}"
 
+# KEYCLOAK_PORT and SAMPLE_APP_PORT are the published host ports. Keycloak
+# still listens on 8080 inside the container; the admin CLI below uses that
+# in-container port. The hostname and the realm redirect URIs use the host ports.
+require_port() {
+  local name="$1"
+  local value="$2"
+  local number
+  if [[ ! "${value}" =~ ^[0-9]+$ ]]; then
+    echo "K12Keyring: ${name} must be a TCP port from 1 to 65535" >&2
+    exit 1
+  fi
+  number=$((10#${value}))
+  if (( number < 1 || number > 65535 )); then
+    echo "K12Keyring: ${name} must be a TCP port from 1 to 65535" >&2
+    exit 1
+  fi
+  printf -v "${name}" '%s' "${number}"
+}
+
+require_port KEYCLOAK_PORT "${KEYCLOAK_PORT:-8080}"
+require_port SAMPLE_APP_PORT "${SAMPLE_APP_PORT:-3000}"
+export KEYCLOAK_PORT SAMPLE_APP_PORT
+export SAMPLE_APP_ORIGIN_LOCALHOST="http://localhost:${SAMPLE_APP_PORT}"
+export SAMPLE_APP_ORIGIN_LOOPBACK="http://127.0.0.1:${SAMPLE_APP_PORT}"
+export SAMPLE_APP_REDIRECT_LOCALHOST="${SAMPLE_APP_ORIGIN_LOCALHOST}/"
+export SAMPLE_APP_REDIRECT_LOOPBACK="${SAMPLE_APP_ORIGIN_LOOPBACK}/"
+export SAMPLE_APP_POST_LOGOUT_URIS="${SAMPLE_APP_REDIRECT_LOCALHOST}##${SAMPLE_APP_REDIRECT_LOOPBACK}"
+
 echo "K12Keyring: starting Keycloak and importing realm k12 from /opt/keycloak/data/import"
 /opt/keycloak/bin/kc.sh start-dev \
   --import-realm \
   --http-enabled=true \
   --http-host=0.0.0.0 \
   --http-port=8080 \
-  --hostname=http://localhost:8080 \
+  --hostname="http://localhost:${KEYCLOAK_PORT}" \
   --hostname-strict=false &
 kc_pid=$!
 
@@ -95,10 +123,10 @@ fi
 
 touch "${READY_FILE}"
 echo "K12Keyring demo is ready."
-echo "Sample school app:    http://localhost:3000"
-echo "Admin console (local): http://127.0.0.1:8080/admin"
-echo "Google redirect URI:   http://localhost:8080/realms/k12/broker/google/endpoint"
-echo "Entra redirect URI:    http://localhost:8080/realms/k12/broker/microsoft/endpoint"
+echo "Sample school app:    http://localhost:${SAMPLE_APP_PORT}"
+echo "Admin console (local): http://127.0.0.1:${KEYCLOAK_PORT}/admin"
+echo "Google redirect URI:   http://localhost:${KEYCLOAK_PORT}/realms/k12/broker/google/endpoint"
+echo "Entra redirect URI:    http://localhost:${KEYCLOAK_PORT}/realms/k12/broker/microsoft/endpoint"
 if [[ "${GENERATED}" == "1" ]]; then
   echo "Generated admin username: ${ADMIN_USER}"
   echo "Generated admin password: ${ADMIN_PASSWORD}"
