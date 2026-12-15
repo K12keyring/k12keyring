@@ -152,7 +152,11 @@ keycloak/Dockerfile
 keycloak/entrypoint.sh
 keycloak/configure-demo.sh
 sample-app/
+site/
+site-README.md
 ```
+
+`site/` is the not-yet-published landing page. It is not served by the local demo.
 
 The sample app is a public OpenID Connect client using authorization code and PKCE. It has no client secret. Keycloak's built-in profile and email scopes supply the name and email. A protocol mapper copies the user attribute `school_role` to the `role` claim. Google and Entra mappers set that attribute to `student` and grant the realm role `student`.
 
