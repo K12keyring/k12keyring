@@ -67,16 +67,18 @@
       name: nameOf(claims),
       email: typeof claims.email === "string" ? claims.email : "",
       role: roleOf(claims),
+      external_id: typeof claims.external_id === "string" ? claims.external_id : "",
       identity_provider: claims.identity_provider || "",
     };
     document.getElementById("profile-source").textContent = "Signed in with " + sourceOf(claims);
     document.getElementById("profile-name").textContent = shown.name || "Not provided";
     document.getElementById("profile-email").textContent = shown.email || "Not provided";
     document.getElementById("profile-role").textContent = shown.role || "Not provided";
+    document.getElementById("profile-external-id").textContent = shown.external_id || "Not provided";
     document.getElementById("profile-claims").textContent = JSON.stringify(shown, null, 2);
     signedOut.hidden = true;
     profile.hidden = false;
-    const missing = ["name", "email", "role"].filter((field) => !shown[field]);
+    const missing = ["name", "email", "role", "external_id"].filter((field) => !shown[field]);
     setStatus(missing.length ? "The profile is missing: " + missing.join(", ") + "." : "", missing.length > 0);
   }
 

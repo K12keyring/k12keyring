@@ -11,7 +11,7 @@
   <main class="panel">
     <p class="eyebrow">K12Keyring demo</p>
     <h1>Sample SAML school app</h1>
-    <p class="lede">Sign in with SAML 2.0. The app shows the same profile as the OpenID Connect sample app: name, email, and role.</p>
+    <p class="lede">Sign in with SAML 2.0. The app shows the same profile as the OpenID Connect sample app: name, email, role, and external ID.</p>
 
     <section id="signed-out" {{SIGNED_OUT_HIDDEN}}>
       <div class="actions">
@@ -36,6 +36,10 @@
         <div>
           <dt>Role</dt>
           <dd id="profile-role" data-field="role">{{ROLE}}</dd>
+        </div>
+        <div>
+          <dt>External ID</dt>
+          <dd id="profile-external-id" data-field="external_id">{{EXTERNAL_ID}}</dd>
         </div>
       </dl>
       <details>

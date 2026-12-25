@@ -35,6 +35,7 @@ function signToken(payload) {
     name: "Demo Student",
     email: "demo.student@example.com",
     role: "student",
+    external_id: "local:demo-student",
     ...payload,
   };
   const header = b64url(JSON.stringify({ alg: "RS256", kid: "test-key", typ: "JWT" }));
@@ -123,7 +124,16 @@ test("session endpoint returns only a verified profile and drops bad tokens", as
     assert.equal(profile.claims.name, "Demo Student");
     assert.equal(profile.claims.email, "demo.student@example.com");
     assert.equal(profile.claims.role, "student");
+    assert.equal(profile.claims.external_id, "local:demo-student");
     assert.equal(profile.expiresAt, good.claims.exp * 1000);
+
+    const missingExternalId = signToken({ external_id: "" });
+    const missingResponse = await request(port, "POST", "/session", {
+      headers: origin,
+      body: JSON.stringify({ idToken: missingExternalId.token, nonce: "nonce-value" }),
+    });
+    assert.equal(missingResponse.status, 200);
+    assert.equal(Object.hasOwn(JSON.parse(missingResponse.body).claims, "external_id"), false);
     assert.equal(Object.hasOwn(profile, "idToken"), false);
 
     const missingNonce = await request(port, "POST", "/session", {
@@ -161,6 +171,16 @@ test("realm redirect URIs are exact placeholders and the entrypoint derives them
   const realmPath = path.join(__dirname, "../keycloak/realm/k12-realm.json");
   const realm = JSON.parse(fs.readFileSync(realmPath, "utf8"));
   const client = realm.clients.find((item) => item.clientId === "sample-school-app");
+  const externalIdMapper = client.protocolMappers.find((item) => item.name === "external-id");
+  assert.equal(externalIdMapper.protocolMapper, "oidc-usermodel-attribute-mapper");
+  assert.equal(externalIdMapper.config["user.attribute"], "external_id");
+  assert.equal(externalIdMapper.config["claim.name"], "external_id");
+  assert.equal(externalIdMapper.config["id.token.claim"], "true");
+  assert.equal(externalIdMapper.config["access.token.claim"], "true");
+  assert.equal(externalIdMapper.config["userinfo.token.claim"], "true");
+  assert.equal(realm.users[0].attributes.external_id[0], "local:demo-student");
+  assert.equal(realm.identityProviders.find((item) => item.alias === "google").trustEmail, false);
+  assert.equal(realm.identityProviders.find((item) => item.alias === "microsoft").trustEmail, false);
   assert.deepEqual(client.redirectUris, [
     "${SAMPLE_APP_REDIRECT_LOCALHOST}",
     "${SAMPLE_APP_REDIRECT_LOOPBACK}",

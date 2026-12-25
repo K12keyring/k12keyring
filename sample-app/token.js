@@ -113,7 +113,7 @@ function verifyIdToken(token, jwks, options) {
 
 function publicClaims(claims) {
   const out = {};
-  for (const field of ["name", "given_name", "family_name", "email", "role", "identity_provider"]) {
+  for (const field of ["name", "given_name", "family_name", "email", "role", "external_id", "identity_provider"]) {
     if (typeof claims[field] === "string" && claims[field]) out[field] = claims[field];
   }
   const roles = claims.realm_access && claims.realm_access.roles;

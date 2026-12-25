@@ -29,7 +29,7 @@ services:
       test: ["CMD-SHELL", "test -f /tmp/k12keyring-ready"]
       interval: 5s
       timeout: 3s
-      retries: 40
+      retries: 72
       start_period: 30s
 
   sample-app:

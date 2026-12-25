@@ -95,7 +95,7 @@ test("realm SAML client uses exact ACS URIs and signed assertions", () => {
     "${SAML_APP_SLO_LOOPBACK}",
   ]);
   const names = client.protocolMappers.map((item) => item.config["attribute.name"]).sort();
-  assert.deepEqual(names, ["email", "firstName", "lastName", "name", "role"]);
+  assert.deepEqual(names, ["email", "external_id", "firstName", "lastName", "name", "role"]);
   const realmText = fs.readFileSync(realmPath, "utf8");
   assert.doesNotMatch(realmText, /\*/);
 

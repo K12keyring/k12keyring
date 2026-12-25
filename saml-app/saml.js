@@ -230,7 +230,11 @@ function profileFromAttributes(attributes) {
   const email = typeof attributes.email === "string" ? attributes.email : "";
   let role = typeof attributes.role === "string" ? attributes.role : "";
   if (!role && Array.isArray(attributes.role) && attributes.role.length === 1) role = attributes.role[0];
-  return { name, email, role };
+  let externalId = typeof attributes.external_id === "string" ? attributes.external_id : "";
+  if (!externalId && Array.isArray(attributes.external_id) && attributes.external_id.length === 1) {
+    externalId = attributes.external_id[0];
+  }
+  return { name, email, role, external_id: externalId };
 }
 
 function audienceMatches(assertion, audience) {

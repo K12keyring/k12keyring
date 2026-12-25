@@ -41,6 +41,7 @@ function claims(overrides = {}) {
     family_name: "Student",
     email: "demo.student@example.com",
     role: "student",
+    external_id: "local:demo-student",
     ...overrides,
   };
 }
@@ -67,7 +68,20 @@ test("accepts a realm-signed ID token and returns the profile claims", () => {
     family_name: "Student",
     email: "demo.student@example.com",
     role: "student",
+    external_id: "local:demo-student",
   });
+});
+
+test("copies external_id and drops a missing or empty value", () => {
+  const verified = verifyIdToken(signToken(claims()), jwks, options());
+  assert.equal(publicClaims(verified).external_id, "local:demo-student");
+
+  const missing = claims();
+  delete missing.external_id;
+  assert.equal(Object.hasOwn(publicClaims(verifyIdToken(signToken(missing), jwks, options())), "external_id"), false);
+
+  assert.equal(Object.hasOwn(publicClaims(verifyIdToken(signToken(claims({ external_id: "" })), jwks, options())), "external_id"), false);
+  assert.equal(Object.hasOwn(publicClaims({ external_id: 12 }), "external_id"), false);
 });
 
 test("rejects a bad signature, including one that embeds another key in the header", () => {
