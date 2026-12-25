@@ -191,6 +191,41 @@ async function main() {
     landed.origin + landed.pathname === "http://localhost:" + samplePort + "/" && landed.searchParams.get("code") && landed.searchParams.get("state") === flow.state,
     landed.origin + landed.pathname + " error=" + (landed.searchParams.get("error") || ""),
   );
+  check(
+    "demo.student OIDC login has no MFA prompt",
+    !/Mobile Authenticator|CONFIGURE_TOTP|name="otp"|Passkey Registration|webauthn/i.test(posted.response.body + posted.url),
+    posted.url,
+  );
+
+  const staffFlow = authUrl(redirectLocalhost);
+  const staffJar = new Map();
+  const staffFirst = await follow(staffJar, staffFlow.url);
+  const staffForm = staffFirst.response.body.match(/<form\b[^>]*id="kc-form-login"[^>]*>/i)
+    || staffFirst.response.body.match(/<form\b[^>]*>/i);
+  check("demo staff login form", Boolean(staffForm), "status " + staffFirst.response.status);
+  const staffActionMatch = staffForm[0].match(/action="([^"]+)"/i);
+  check("staff login form action", Boolean(staffActionMatch));
+  const staffAction = new URL(decodeHtml(staffActionMatch[1]), staffFirst.url).toString();
+  const staffPosted = await follow(staffJar, staffAction, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      username: "demo.staff",
+      password: "demo-staff",
+      credentialId: "",
+    }).toString(),
+  });
+  const staffLanded = new URL(staffPosted.url);
+  check(
+    "demo.staff OIDC login does not receive an app session",
+    !(staffLanded.origin + staffLanded.pathname === "http://localhost:" + samplePort + "/" && staffLanded.searchParams.get("code")),
+    staffLanded.origin + staffLanded.pathname + staffLanded.search,
+  );
+  check(
+    "demo.staff OIDC login stops at MFA setup or challenge",
+    /CONFIGURE_TOTP|Mobile Authenticator|name="otp"|Passkey Registration|webauthn|kc-totp/i.test(staffPosted.response.body + staffPosted.url),
+    staffPosted.url + " " + staffPosted.response.body.slice(0, 180).replace(/\s+/g, " "),
+  );
 
   const tokenResponse = await request(issuer + "/protocol/openid-connect/token", {
     method: "POST",
