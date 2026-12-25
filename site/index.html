@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>K12Keyring — Let any school app accept Google and Microsoft logins</title>
+  <meta name="description" content="Let any school app accept Google and Microsoft logins through one front door. K12Keyring is a free, open-source tool that works like a hall monitor for school apps.">
+  <meta name="robots" content="noindex, nofollow">
+  <!-- Keep noindex, nofollow until Eric decides on the domain and marketing in January/February 2027. Remove this meta tag then. -->
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#0E4D4A">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta property="og:title" content="K12Keyring — Let any school app accept Google and Microsoft logins">
+  <meta property="og:description" content="Let any school app accept Google and Microsoft logins through one front door. K12Keyring is a free, open-source tool that works like a hall monitor for school apps.">
+  <meta property="og:type" content="website">
+  <style>
+    :root {
+      --bg: #F4F1EA;
+      --surface: #FFFdf8;
+      --ink: #1A1F24;
+      --muted: #3F474E;
+      --line: #C9C2B4;
+      --accent: #0E4D4A;
+      --accent-hover: #0A3B39;
+      --on-accent: #F4F1EA;
+      --draft-bg: #F3E3B3;
+      --draft-ink: #3D3008;
+      --code-bg: #1A1F24;
+      --code-fg: #E8E4DA;
+      --shadow: 0 1px 2px rgba(26, 31, 36, 0.06), 0 8px 24px rgba(26, 31, 36, 0.06);
+      --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+      --space: 1.25rem;
+      --measure: 42rem;
+      --wide: 64rem;
+      --radius: 0.75rem;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font);
+      font-size: 1.125rem;
+      line-height: 1.65;
+      color: var(--ink);
+      background: var(--bg);
+    }
+
+    a {
+      color: var(--accent);
+      text-underline-offset: 0.18em;
+    }
+
+    a:hover { color: var(--accent-hover); }
+
+    :focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: 0.75rem;
+      top: -100px;
+      z-index: 100;
+      padding: 0.5rem 0.85rem;
+      background: var(--accent);
+      color: var(--on-accent);
+      text-decoration: none;
+      border-radius: 0.4rem;
+    }
+
+    .skip-link:focus {
+      top: 0.75rem;
+      color: var(--on-accent);
+    }
+
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .site-header {
+      border-bottom: 1px solid var(--line);
+      background: var(--bg);
+    }
+
+    .header-inner {
+      max-width: var(--wide);
+      margin: 0 auto;
+      padding: 0.85rem var(--space);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem 1.5rem;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .wordmark {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .wordmark:hover { color: var(--ink); }
+
+    .wordmark svg {
+      display: block;
+      width: 2rem;
+      height: 2rem;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .site-nav ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem 1.1rem;
+    }
+
+    .site-nav a {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .site-nav a:hover,
+    .site-nav a:focus-visible {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+
+    main { display: block; }
+
+    .hero {
+      padding: 3rem var(--space) 3.25rem;
+    }
+
+    .hero-inner {
+      max-width: var(--wide);
+      margin: 0 auto;
+      display: grid;
+      gap: 2rem;
+      align-items: center;
+    }
+
+    @media (min-width: 800px) {
+      .hero-inner {
+        grid-template-columns: minmax(0, 1.3fr) minmax(12rem, 0.55fr);
+        gap: 3rem;
+      }
+    }
+
+    .eyebrow {
+      margin: 0 0 0.65rem;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    h1 {
+      margin: 0 0 1rem;
+      font-size: clamp(1.85rem, 4.6vw, 2.75rem);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      font-weight: 700;
+    }
+
+    .subhead {
+      margin: 0 0 1.5rem;
+      font-size: 1.15rem;
+      color: var(--muted);
+      max-width: 40rem;
+    }
+
+    .subhead p {
+      margin: 0 0 0.75rem;
+    }
+
+    .subhead p:last-child { margin-bottom: 0; }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.85rem 1.25rem;
+      align-items: center;
+    }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 2.85rem;
+      padding: 0.65rem 1.2rem;
+      background: var(--accent);
+      color: var(--on-accent);
+      text-decoration: none;
+      font-weight: 700;
+      border-radius: 0.5rem;
+      border: 2px solid var(--accent);
+    }
+
+    .button:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+      color: var(--on-accent);
+    }
+
+    .button:focus-visible { outline-color: var(--ink); }
+
+    .cta-note {
+      margin: 0;
+      font-size: 0.95rem;
+      color: var(--muted);
+      max-width: 22rem;
+    }
+
+    .hero-motif {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .hero-motif svg {
+      width: min(16rem, 70vw);
+      height: auto;
+      color: var(--accent);
+    }
+
+    section { padding: 2.75rem var(--space); }
+
+    section:nth-of-type(even) { background: var(--surface); }
+
+    .section-inner {
+      max-width: var(--measure);
+      margin: 0 auto;
+    }
+
+    .section-inner.wide { max-width: var(--wide); }
+
+    .prose { max-width: var(--measure); }
+
+    h2 {
+      margin: 0 0 1rem;
+      font-size: clamp(1.4rem, 3vw, 1.75rem);
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+
+    h3 {
+      margin: 1.5rem 0 0.6rem;
+      font-size: 1.15rem;
+    }
+
+    p { margin: 0 0 1rem; }
+
+    section .section-inner > p:last-child,
+    .phase-intro > p:last-child { margin-bottom: 0; }
+
+    .step-list {
+      margin: 0 0 1.75rem;
+      padding-left: 1.25rem;
+    }
+
+    .step-list li { margin: 0 0 0.75rem; }
+
+    .example {
+      margin: 0 0 2rem;
+      padding: 1rem 1.1rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--bg);
+      font-size: 1rem;
+    }
+
+    .example p { margin: 0 0 0.35rem; }
+    .example p:last-child { margin-bottom: 0; }
+
+    .example-label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.5rem;
+    }
+
+    .flow-figure { margin: 0 0 0; }
+
+    .flow-figure figcaption {
+      font-weight: 700;
+      margin-bottom: 0.9rem;
+    }
+
+    .flow {
+      display: grid;
+      gap: 0.75rem;
+      align-items: center;
+    }
+
+    .sources {
+      display: grid;
+      gap: 0.5rem;
+    }
+
+    .flow-box {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 0.9rem 1rem;
+      text-align: center;
+      font-weight: 700;
+      box-shadow: var(--shadow);
+    }
+
+    .sources .flow-box { font-weight: 600; }
+
+    .flow-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+      font-size: 1.5rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    @media (min-width: 720px) {
+      .flow {
+        grid-template-columns: minmax(10rem, 1fr) auto minmax(10rem, 1fr) auto minmax(10rem, 1fr);
+      }
+    }
+
+    @media (max-width: 719px) {
+      .flow-arrow { transform: rotate(90deg); }
+    }
+
+    .steps {
+      list-style: none;
+      margin: 1.5rem auto 0;
+      padding: 0;
+      display: grid;
+      gap: 2rem;
+      max-width: 52rem;
+    }
+
+    .step-card {
+      margin: 0;
+    }
+
+    .step-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--bg);
+    }
+
+    .step-card figcaption {
+      margin-top: 0.65rem;
+      font-size: 1rem;
+      color: var(--muted);
+    }
+
+    .step-card figcaption strong {
+      color: var(--ink);
+    }
+
+
+    .feature-list {
+      margin: 1.25rem 0;
+      padding-left: 1.25rem;
+    }
+
+    .feature-list li { margin: 0 0 0.55rem; }
+
+    .quickstart {
+      margin-top: 1.5rem;
+      padding: 1.1rem 1.15rem 1.2rem;
+      background: var(--code-bg);
+      color: var(--code-fg);
+      border-radius: var(--radius);
+    }
+
+    .quickstart h3 {
+      margin: 0 0 0.5rem;
+      color: var(--code-fg);
+      font-size: 1rem;
+    }
+
+    .quickstart p {
+      margin: 0.75rem 0 0;
+      color: var(--code-fg);
+      font-size: 0.98rem;
+    }
+
+    .quickstart a { color: #C8E6E2; }
+    .quickstart a:hover { color: #E7F4F2; }
+    .quickstart a:focus-visible { outline-color: #E8E4DA; }
+
+    pre {
+      margin: 0;
+      overflow-x: auto;
+    }
+
+    pre code {
+      font-family: var(--mono);
+      font-size: 1rem;
+      color: var(--code-fg);
+    }
+
+    code {
+      font-family: var(--mono);
+      font-size: 0.95em;
+      white-space: nowrap;
+    }
+
+    .quickstart code {
+      color: var(--code-fg);
+    }
+
+    .roadmap-block {
+      margin: 1.25rem 0 0;
+      padding: 1rem 1.15rem 1.15rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--bg);
+    }
+
+    .roadmap-block h3 {
+      margin: 0 0 0.35rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem 0.75rem;
+      align-items: baseline;
+    }
+
+    .planned-label {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--draft-ink);
+      background: var(--draft-bg);
+      border: 1px solid #E0C878;
+      border-radius: 999px;
+      padding: 0.15rem 0.55rem;
+    }
+
+    .roadmap-block ul {
+      margin: 0.65rem 0 0;
+      padding-left: 1.25rem;
+    }
+
+    .roadmap-block li { margin: 0 0 0.45rem; }
+
+    .about p:last-child { margin-bottom: 0; }
+
+    .site-footer {
+      background: var(--ink);
+      color: var(--code-fg);
+      padding: 2.5rem var(--space) 3rem;
+    }
+
+    .site-footer a { color: #C8E6E2; }
+    .site-footer a:hover { color: #E7F4F2; }
+    .site-footer a:focus-visible { outline-color: #E8E4DA; }
+
+    .footer-inner {
+      max-width: var(--wide);
+      margin: 0 auto;
+    }
+
+    .footer-inner p {
+      margin: 0 0 0.9rem;
+      font-size: 0.98rem;
+      max-width: 50rem;
+    }
+
+    .footer-inner p:last-child { margin-bottom: 0; }
+
+    .footer-credit { font-weight: 600; }
+  </style>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="wordmark" href="#top">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false">
+          <circle cx="16" cy="9" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/>
+          <path d="M16 13.5v10.5M16 24h6m0 0v-4M16 20.5h4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>K12Keyring</span>
+      </a>
+      <nav class="site-nav" aria-label="Page">
+        <ul>
+          <li><a href="#problem">The problem</a></li>
+          <li><a href="#how-it-works">How it works</a></li>
+          <li><a href="#right-for-you">Is this right for you?</a></li>
+          <li><a href="#phase-1">Phase 1</a></li>
+          <li><a href="#roadmap">Roadmap</a></li>
+          <li><a href="#about">About</a></li>
+          <li><a href="https://github.com/K12keyring/k12keyring">GitHub</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <header class="hero">
+      <div class="hero-inner">
+        <div>
+          <p class="eyebrow">Free and open source</p>
+          <h1>Let any school app accept Google and Microsoft logins through one secure front door.</h1>
+          <div class="subhead">
+            <p>Think of K12Keyring as a hall monitor for school apps. People sign in with the Google or Microsoft account they already have. K12Keyring checks them at one front door, and the app sees the same name, email, and role every time.</p>
+          </div>
+          <div class="actions">
+            <a class="button" href="https://github.com/K12keyring/k12keyring">Get it on GitHub</a>
+            <p class="cta-note">You run it yourself. There is no hosted service, and K12Keyring does not hold district data.</p>
+          </div>
+        </div>
+        <div class="hero-motif">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 200" width="200" height="250" role="img" aria-label="A key hanging from a ring.">
+            <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="80" cy="48" r="28" stroke-width="6"/>
+              <circle cx="80" cy="48" r="14" stroke-width="4"/>
+              <path d="M80 76v86" stroke-width="6"/>
+              <path d="M80 162h42" stroke-width="6"/>
+              <path d="M122 162v-22" stroke-width="6"/>
+              <path d="M80 128h28" stroke-width="6"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </header>
+
+    <section id="problem" aria-labelledby="problem-heading">
+      <div class="section-inner">
+        <h2 id="problem-heading">The problem</h2>
+        <p>Some school apps can accept only one kind of sign-in. Students, staff, and families often already have Google or Microsoft accounts, so an app that accepts only one of those leaves some people out. Homegrown apps, older apps, staff and admin tools, and parent portals run into this often. Most school teams are small enough that the fix has to be simple to set up and clearly documented.</p>
+      </div>
+    </section>
+
+    <section id="how-it-works" aria-labelledby="how-heading">
+      <div class="section-inner wide">
+        <div class="prose">
+          <h2 id="how-heading">How it works</h2>
+          <ol class="step-list">
+            <li>People sign in with the account they already have — Google or Microsoft.</li>
+            <li>K12Keyring checks that sign-in and hands the app one consistent profile: name, email, and role.</li>
+            <li>The school app lets them in. The profile looks the same no matter which account they used.</li>
+          </ol>
+          <div class="example">
+            <p class="example-label">Example profile (synthetic data only)</p>
+            <p><strong>Example Unified School District</strong></p>
+            <p>Name: Jordan Lee<br>Email: student@example.edu<br>Role: student</p>
+          </div>
+        </div>
+        <figure class="flow-figure">
+          <figcaption>How a sign-in reaches the sample school app</figcaption>
+          <div class="flow">
+            <div class="sources">
+              <div class="flow-box">Google</div>
+              <div class="flow-box">Microsoft Entra ID</div>
+            </div>
+            <div class="flow-arrow"><span aria-hidden="true">→</span><span class="visually-hidden">to</span></div>
+            <div class="flow-box">K12Keyring</div>
+            <div class="flow-arrow"><span aria-hidden="true">→</span><span class="visually-hidden">to</span></div>
+            <div class="flow-box">Sample school app</div>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section id="sign-in-flow" aria-labelledby="sign-in-flow-heading">
+      <div class="section-inner wide">
+        <h2 id="sign-in-flow-heading">The sign-in flow</h2>
+        <p>These five pictures are illustrations of the Phase 1 demo, not screenshots. In the demo, Sign in with Google and Sign in with Microsoft Entra send the person on to that account’s sign-in, so the account choice is drawn as a neutral picker. The names and the school.example addresses are fictional.</p>
+        <ol class="steps">
+          <li>
+            <figure class="step-card">
+              <img src="images/step-1-sample-app-sign-in.png" width="1200" height="720" alt="Illustration, step 1 of 5: the Sample school app signed-out screen, labeled K12Keyring demo, with buttons Sign in with Google, Sign in with Microsoft Entra, and Sign in as the demo student.">
+              <figcaption><strong>Step 1.</strong> Start in the sample school app. The signed-out screen offers Sign in with Google, Sign in with Microsoft Entra, and Sign in as the demo student.</figcaption>
+            </figure>
+          </li>
+          <li>
+            <figure class="step-card">
+              <img src="images/step-2-google-account-picker.png" width="1200" height="720" alt="Illustration, step 2 of 5: a neutral account picker titled Choose a school Google account. Alex Example, alex.example@school.example, is selected. Sam Example, sam.example@school.example, is the other fictional account.">
+              <figcaption><strong>Step 2.</strong> Choose a school Google account. This is a neutral account picker, not a copy of Google’s own sign-in page. The selected fictional account is Alex Example, alex.example@school.example.</figcaption>
+            </figure>
+          </li>
+          <li>
+            <figure class="step-card">
+              <img src="images/step-3-signed-in-google.png" width="1200" height="720" alt="Illustration, step 3 of 5: the Sample school app signed in with Google, showing Name Alex Example, Email alex.example@school.example, and Role student, with a Sign out button.">
+              <figcaption><strong>Step 3.</strong> Back in the sample school app, signed in with Google. The app shows Name, Email, and Role. The role is student.</figcaption>
+            </figure>
+          </li>
+          <li>
+            <figure class="step-card">
+              <img src="images/step-4-microsoft-account-picker.png" width="1200" height="720" alt="Illustration, step 4 of 5: a neutral account picker titled Choose a school Microsoft account. Alex Example, alex.example@school.example, is selected. Sam Example, sam.example@school.example, is the other fictional account.">
+              <figcaption><strong>Step 4.</strong> After Sign out, choose a school Microsoft account. This picker is the same neutral illustration, not a copy of Microsoft’s own sign-in page.</figcaption>
+            </figure>
+          </li>
+          <li>
+            <figure class="step-card">
+              <img src="images/step-5-signed-in-microsoft.png" width="1200" height="720" alt="Illustration, step 5 of 5: the Sample school app signed in with Microsoft Entra, showing Name Alex Example, Email alex.example@school.example, and Role student, with a Sign out button.">
+              <figcaption><strong>Step 5.</strong> Back in the sample school app, signed in with Microsoft Entra. The same name, email, and role are shown: Alex Example, alex.example@school.example, student.</figcaption>
+            </figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="right-for-you" aria-labelledby="right-heading">
+      <div class="section-inner">
+        <h2 id="right-heading">Is this right for you?</h2>
+        <p>K12Keyring is for school teams who have people on Google, Microsoft, or both, and who have apps that can accept only one sign-in source. Principals, business managers, and IT staff can use it when a homegrown app, an older app, a staff or admin tool, or a parent portal leaves some people unable to sign in.</p>
+        <p>If you already use Clever for learning apps, you can keep it. This is meant for the gaps those learning-app logins often do not cover. Clever support is coming in the future.</p>
+        <p>This is a free, open-source demo you run yourself. It is not a hosted service, and it is not a replacement for your main sign-in system.</p>
+      </div>
+    </section>
+
+    <section id="phase-1" aria-labelledby="phase-heading">
+      <div class="section-inner">
+        <h2 id="phase-heading">What's in Phase 1</h2>
+        <div class="phase-intro">
+          <p>Phase 1 is a local demo. It uses one Keycloak realm as a login broker for Google and Microsoft Entra ID sign-ins, then sends a single name, email, and role profile to a sample school app.</p>
+        </div>
+        <ul class="feature-list">
+          <li>Google and Microsoft Entra ID sign-ins behind one Keycloak realm</li>
+          <li>One sample school app that shows the same name, email, and role profile no matter which source was used</li>
+          <li>The sample app connects as a public OpenID Connect client</li>
+          <li>Attribute mappers that normalize name, email, and role</li>
+          <li>Realm settings stored as files so a setup can be rebuilt the same way</li>
+          <li>The Keycloak admin console requires a one-time password from an authenticator app after the admin password. This demo does not ask students or teachers for a second factor.</li>
+          <li>The admin console is published only on 127.0.0.1, so it is not reachable from other machines</li>
+          <li>Component images are pinned (Keycloak 26.8.2 and Node 24.23.0). Nothing uses a latest tag.</li>
+          <li>An Apache 2.0 license and a SECURITY.md file with a private way to report vulnerabilities</li>
+        </ul>
+        <div class="quickstart">
+          <h3>One command, after you register two free test apps</h3>
+          <p>Register a free Google test app and a free Microsoft Entra test app, then paste their values into the env file on your computer. After that, start the demo with one command:</p>
+          <pre><code>docker compose up</code></pre>
+          <p>A 15-minute quickstart, including how to register those test apps, is in the README on <a href="https://github.com/K12keyring/k12keyring">GitHub</a>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="roadmap" aria-labelledby="roadmap-heading">
+      <div class="section-inner">
+        <h2 id="roadmap-heading">Roadmap</h2>
+        <p>These items are planned. They are not part of the Phase 1 demo and should not be described as available. Clever support is coming in the future.</p>
+
+        <div class="roadmap-block">
+          <h3>v1.0 <span class="planned-label">Planned</span></h3>
+          <ul>
+            <li>Clever OIDC, plus a generic SAML template for ClassLink or ADFS</li>
+            <li>Account linking that auto-links only on a verified email, plus an external ID on the normalized profile</li>
+            <li>Staff MFA policies (authenticator apps, security keys, or passkeys)</li>
+            <li>Lockout settings and login event logs, with retention guidance</li>
+            <li>Nightly backups, a tested restore, and a version upgrade runbook</li>
+            <li>An HTTPS proxy for deployments beyond local Docker</li>
+            <li>GitHub Actions to smoke-test login and scan containers</li>
+            <li>A docs site: quickstart, per-source guides, troubleshooting, and “is this right for you?”</li>
+          </ul>
+        </div>
+
+        <div class="roadmap-block">
+          <h3>v1.1 <span class="planned-label">Planned</span></h3>
+          <ul>
+            <li>Email-domain routing, so users are sent to the right login source from their email</li>
+          </ul>
+        </div>
+
+        <div class="roadmap-block">
+          <h3>v2.0 and later <span class="planned-label">Planned</span></h3>
+          <ul>
+            <li>A kid-friendly QR badge login for K-2, limited by group and network range</li>
+            <li>Read-only OneRoster sync that creates and disables accounts</li>
+            <li>A Helm chart for larger districts</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="about" aria-labelledby="about-heading" class="about">
+      <div class="section-inner">
+        <h2 id="about-heading">About the builder</h2>
+        <p>Built by a K-12 IT identity and access practitioner as a personal, open-source portfolio project.</p>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <p class="footer-credit">Built on the <a href="https://www.keycloak.org/">open-source Keycloak project</a>.</p>
+      <p>K12Keyring is licensed under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License, Version 2.0</a>, and is provided without warranty. It is not a hosted service; you run it yourself, and support is best-effort community support.</p>
+      <p>Google, Microsoft, Clever, Keycloak, Red Hat, ClassLink, ADFS, and OneRoster are trademarks of their respective owners. K12Keyring is not affiliated with, endorsed by, or sponsored by those trademark owners. “Works with Google and Microsoft” describes compatibility only.</p>
+      <p><a href="https://github.com/K12keyring/k12keyring">K12Keyring on GitHub</a></p>
+    </div>
+  </footer>
+</body>
+</html>
