@@ -656,17 +656,20 @@
       <div class="section-inner">
         <h2 id="phase-heading">What's in Phase 1</h2>
         <div class="phase-intro">
-          <p>Phase 1 is a local demo. It uses one Keycloak realm as a login broker for Google and Microsoft Entra ID sign-ins, then sends a single name, email, and role profile to two sample school apps: one using OpenID Connect and one using SAML 2.0.</p>
+          <p>Phase 1 is a local demo. It uses one Keycloak realm as a login broker for Google and Microsoft Entra ID sign-ins, then sends a single name, email, role, and external ID profile to two sample school apps: one using OpenID Connect and one using SAML 2.0.</p>
         </div>
         <ul class="feature-list">
           <li>Google and Microsoft Entra ID sign-ins behind one Keycloak realm</li>
-          <li>Two sample school apps (OpenID Connect and SAML 2.0) that show the same name, email, and role profile no matter which source was used</li>
+          <li>Two sample school apps (OpenID Connect and SAML 2.0) that show the same name, email, role, and external ID (<code>external_id</code>) profile no matter which source was used</li>
           <li>The OpenID Connect sample app connects as a public client, and the SAML 2.0 sample app verifies signed assertions from the Keycloak realm</li>
-          <li>Attribute mappers that normalize name, email, and role</li>
+          <li>Attribute mappers that normalize name, email, role, and external ID (<code>external_id</code>)</li>
+          <li>Account linking that auto-links only on a verified email (Trust Email off, using the verified-email first-broker-login flow)</li>
           <li>Realm settings stored as files so a setup can be rebuilt the same way</li>
-          <li>The Keycloak admin console requires a one-time password from an authenticator app after the admin password. This demo does not ask students or teachers for a second factor.</li>
+          <li>Role-based MFA: the Keycloak admin console requires a one-time password from an authenticator app, and the <code>staff</code> role requires MFA via an authenticator app, security key, or passkey; students stay single-factor</li>
+          <li>Temporary brute-force lockout (5 failed attempts with backoff and no permanent lockout) and 30-day login and admin event logs, with retention guidance in the README</li>
           <li>The admin console is published only on 127.0.0.1, so it is not reachable from other machines</li>
           <li>Component images are pinned (Keycloak 26.8.2 and Node 24.23.0). Nothing uses a latest tag.</li>
+          <li>GitHub Actions CI that runs unit tests, live Docker smoke tests for both OIDC and SAML, and Trivy container scans</li>
           <li>An Apache 2.0 license and a SECURITY.md file with a private way to report vulnerabilities</li>
         </ul>
         <div class="quickstart">
@@ -687,12 +690,8 @@
           <h3>v1.0 <span class="planned-label">Planned</span></h3>
           <ul>
             <li>Clever OIDC, plus a generic upstream SAML identity-provider template for ClassLink or ADFS</li>
-            <li>Account linking that auto-links only on a verified email, plus an external ID on the normalized profile</li>
-            <li>Staff MFA policies (authenticator apps, security keys, or passkeys)</li>
-            <li>Lockout settings and login event logs, with retention guidance</li>
             <li>Nightly backups, a tested restore, and a version upgrade runbook</li>
             <li>An HTTPS proxy for deployments beyond local Docker</li>
-            <li>GitHub Actions to smoke-test login and scan containers</li>
             <li>A docs site: quickstart, per-source guides, troubleshooting, and “is this right for you?”</li>
           </ul>
         </div>
