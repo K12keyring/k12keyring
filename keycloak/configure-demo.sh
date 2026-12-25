@@ -225,7 +225,8 @@ if ! kcadm get "users/${demo_id}" -r k12 --fields 'attributes(school_role)' \
     -s 'lastName=Student' \
     -s 'email=demo.student@example.com' \
     -s 'emailVerified=true' \
-    -s 'attributes.school_role=["student"]'
+    -s 'attributes.school_role=["student"]' \
+    -s 'attributes.name=["Demo Student"]'
 fi
 
 echo "K12Keyring: admin browser flow is browser-mfa and broker profile mappers are present"

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Sample SAML school app</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="panel">
+    <p class="eyebrow">K12Keyring demo</p>
+    <h1>Sample SAML school app</h1>
+    <p class="lede">Sign in with SAML 2.0. The app shows the same profile as the OpenID Connect sample app: name, email, and role.</p>
+
+    <section id="signed-out" {{SIGNED_OUT_HIDDEN}}>
+      <div class="actions">
+        <a class="button" href="/login?idp=google">Sign in with Google</a>
+        <a class="button" href="/login?idp=microsoft">Sign in with Microsoft Entra</a>
+        <a class="button" href="/login">Sign in as the demo student</a>
+      </div>
+      <p class="hint">Demo student username <code>demo.student</code>, password <code>demo-student</code>. This is a synthetic local account, not a real person.</p>
+    </section>
+
+    <section id="profile" {{PROFILE_HIDDEN}}>
+      <p class="source">Signed in with SAML 2.0</p>
+      <dl class="profile">
+        <div>
+          <dt>Name</dt>
+          <dd id="profile-name" data-field="name">{{NAME}}</dd>
+        </div>
+        <div>
+          <dt>Email</dt>
+          <dd id="profile-email" data-field="email">{{EMAIL}}</dd>
+        </div>
+        <div>
+          <dt>Role</dt>
+          <dd id="profile-role" data-field="role">{{ROLE}}</dd>
+        </div>
+      </dl>
+      <details>
+        <summary>Profile claims</summary>
+        <pre id="profile-claims">{{CLAIMS}}</pre>
+      </details>
+      <form class="actions" method="post" action="/logout">
+        <button type="submit" id="signout">Sign out</button>
+      </form>
+    </section>
+
+    <p id="status" class="{{STATUS_CLASS}}" role="status">{{STATUS}}</p>
+  </main>
+</body>
+</html>

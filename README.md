@@ -1,6 +1,6 @@
 # K12Keyring
 
-K12Keyring is an open-source identity broker for K-12 schools. This Phase 1 demo runs [Keycloak](https://www.keycloak.org/) as one local realm, with Google and Microsoft Entra as identity providers, and a sample school app that always receives the same profile: **name**, **email**, and **role**.
+K12Keyring is an open-source identity broker for K-12 schools. This Phase 1 demo runs [Keycloak](https://www.keycloak.org/) as one local realm, with Google and Microsoft Entra as identity providers, and two sample school apps that always receive the same profile: **name**, **email**, and **role**. One app signs in with OpenID Connect. The other signs in with SAML 2.0.
 
 Keycloak is an Apache-licensed identity and access management project. K12Keyring is not affiliated with the Keycloak project, Google, or Microsoft. Those names are used only to identify what this demo connects to.
 
@@ -73,17 +73,18 @@ The first start builds the sample app, pulls pinned images, imports `keycloak/re
 
 | What | URL |
 | --- | --- |
-| Sample school app | http://localhost:3000 |
-| Sign-in pages used by the app | http://localhost:8080 |
+| Sample school app (OpenID Connect) | http://localhost:3000 |
+| Sample SAML school app | http://localhost:3001 |
+| Sign-in pages used by the apps | http://localhost:8080 |
 | Admin console, this machine only | http://127.0.0.1:8080/admin |
 
-Compose publishes `KEYCLOAK_PORT` (8080) and `SAMPLE_APP_PORT` (3000) on `127.0.0.1` only. Another computer on the network cannot open them. Those two `.env` values are the only port settings. Troubleshooting lists what each one changes. To use the admin console on a remote demo host, tunnel it to your own loopback:
+Compose publishes `KEYCLOAK_PORT` (8080), `SAMPLE_APP_PORT` (3000), and `SAML_APP_PORT` (3001) on `127.0.0.1` only. Another computer on the network cannot open them. Those three `.env` values are the only port settings. Troubleshooting lists what each one changes. To use the admin console on a remote demo host, tunnel it to your own loopback:
 
 ```bash
-ssh -L 8080:127.0.0.1:8080 -L 3000:127.0.0.1:3000 <user>@<demo-host>
+ssh -L 8080:127.0.0.1:8080 -L 3000:127.0.0.1:3000 -L 3001:127.0.0.1:3001 <user>@<demo-host>
 ```
 
-Then open http://127.0.0.1:3000 and http://127.0.0.1:8080/admin on your computer.
+Then open http://127.0.0.1:3000, http://127.0.0.1:3001, and http://127.0.0.1:8080/admin on your computer.
 
 ### 4. See the same profile (about 3 minutes)
 
@@ -105,7 +106,9 @@ Open http://localhost:3000.
 2. Finish that provider's prompt with a test account you control.
 3. The app shows that account's name and email, and the role `student`.
 
-Phase 1 assigns the realm role `student` to every federated user, and copies email, given name, and family name into the Keycloak user. The sample app reads one shape either way: `name`, `email`, and `role`.
+The same demo student can also sign in at http://localhost:3001. That app uses SAML 2.0. After Keycloak posts the signed assertion, the SAML app checks the signature against the realm signing certificate, then the issuer, audience, destination, request binding, and time bounds, and shows the same three fields.
+
+Phase 1 assigns the realm role `student` to every federated user, and copies email, given name, and family name into the Keycloak user. Both sample apps read one shape either way: `name`, `email`, and `role`. Google and Entra sign-in on the SAML app uses the same upstream identity providers. Clever is not part of this demo.
 
 ### 5. Confirm admin MFA (about 3 minutes)
 
@@ -156,17 +159,24 @@ keycloak/Dockerfile
 keycloak/entrypoint.sh
 keycloak/configure-demo.sh
 sample-app/
+saml-app/
 site/
 site-README.md
 ```
+
+`site/` is the not-yet-published landing page. It is not served by the local demo.
+
+The sample app is a public OpenID Connect client using authorization code and PKCE. It has no client secret. The browser finishes the code exchange, then `sample-app/server.js` checks the ID token before any profile is shown: the signature against the realm's JWKS, the issuer, the audience, the expiry, and a required nonce. The browser keeps that sign-in only until the token's expiry and asks the server to check it again on the next load. Keycloak's built-in profile and email scopes supply the name and email. A protocol mapper copies the user attribute `school_role` to the `role` claim. Google and Entra mappers set that attribute to `student` and grant the realm role `student`.
+
+The SAML sample app is a SAML 2.0 service provider. It has no client secret. Keycloak signs the assertion with the realm SAML key. `saml-app/saml.js` checks that signature, then the issuer, audience, destination, `InResponseTo`, and `NotBefore` / `NotOnOrAfter`, and rejects unsigned, tampered, wrong-audience, or expired assertions. Protocol mappers emit `name`, `email`, and `role`.
 
 Startup also copies the master realm browser flow to `browser-mfa`, requires the one-time-password form, and sets **Configure OTP** on the admin user until an authenticator is enrolled. The in-container admin CLI used for that setup is only on the container loopback. It is not the admin console.
 
 ## Troubleshooting
 
-**Port 8080 or 3000 is already in use.** Stop the other process, or set `KEYCLOAK_PORT` and `SAMPLE_APP_PORT` in `.env`. Keep the host address `127.0.0.1` in `docker-compose.yml`. Do not publish these ports on `0.0.0.0`.
+**Port 8080, 3000, or 3001 is already in use.** Stop the other process, or set `KEYCLOAK_PORT`, `SAMPLE_APP_PORT`, and `SAML_APP_PORT` in `.env`. Keep the host address `127.0.0.1` in `docker-compose.yml`. Do not publish these ports on `0.0.0.0`.
 
-`KEYCLOAK_PORT` is the host port for Keycloak. The container still listens on 8080. That value is the only setting for the public hostname in `keycloak/entrypoint.sh` (`--hostname`), the issuer in `/config.json` read by `sample-app/public/app.js`, and `connect-src` in `sample-app/server.js`. `SAMPLE_APP_PORT` is the host port for the sample app. The container still listens on 3000. On startup the entrypoint turns that value into the sample app's exact redirect URIs, web origins, and post-logout redirect URIs, and Keycloak imports them into realm `k12`. You do not edit `keycloak/realm/k12-realm.json`, `sample-app/public/app.js`, `sample-app/server.js`, or `keycloak/entrypoint.sh` to move either port.
+`KEYCLOAK_PORT` is the host port for Keycloak. The container still listens on 8080. That value is the only setting for the public hostname in `keycloak/entrypoint.sh` (`--hostname`), the issuer in `/config.json` read by `sample-app/public/app.js`, `connect-src` in `sample-app/server.js`, and the SAML issuer and SSO URL used by `saml-app/server.js`. `SAMPLE_APP_PORT` is the host port for the OpenID Connect sample app. The container still listens on 3000. `SAML_APP_PORT` is the host port for the SAML sample app. The container still listens on 3001. On startup the entrypoint turns those values into the exact redirect URIs, assertion consumer URLs, and logout URLs, and Keycloak imports them into realm `k12`. You do not edit `keycloak/realm/k12-realm.json`, `sample-app/public/app.js`, `sample-app/server.js`, `saml-app/server.js`, or `keycloak/entrypoint.sh` to move a port.
 
 Recreate the containers after a port change so the realm imports again:
 
