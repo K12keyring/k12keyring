@@ -17,9 +17,10 @@ services:
       ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-your-entra-application-client-id}
       ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-your-entra-client-secret}
       # Published host ports. The entrypoint derives Keycloak's hostname and
-      # the realm redirect URIs from these. Container ports stay 8080 and 3000.
+      # the realm redirect URIs from these. Container ports stay 8080, 3000, and 3001.
       KEYCLOAK_PORT: ${KEYCLOAK_PORT:-8080}
       SAMPLE_APP_PORT: ${SAMPLE_APP_PORT:-3000}
+      SAML_APP_PORT: ${SAML_APP_PORT:-3001}
     ports:
       - "127.0.0.1:${KEYCLOAK_PORT:-8080}:8080"
     volumes:
@@ -52,6 +53,33 @@ services:
           "node",
           "-e",
           "fetch('http://127.0.0.1:3000/health').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  saml-app:
+    image: k12keyring-saml-app:24.23.0
+    build:
+      context: ./saml-app
+    environment:
+      KEYCLOAK_PORT: ${KEYCLOAK_PORT:-8080}
+      SAML_APP_PORT: ${SAML_APP_PORT:-3001}
+      # Reach Keycloak on the compose network. This is the container port, not KEYCLOAK_PORT.
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+    ports:
+      - "127.0.0.1:${SAML_APP_PORT:-3001}:3001"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/health').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))",
         ]
       interval: 5s
       timeout: 3s

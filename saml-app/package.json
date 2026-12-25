@@ -1,0 +1,17 @@
+{
+  "name": "k12keyring-saml-app",
+  "private": true,
+  "description": "Local SAML 2.0 sample school app for the K12Keyring demo.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test saml.test.js server.test.js",
+    "smoke": "node smoke.js"
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "0.9.12",
+    "xml-crypto": "6.4.0"
+  }
+}

@@ -70,12 +70,19 @@ require_port() {
 
 require_port KEYCLOAK_PORT "${KEYCLOAK_PORT:-8080}"
 require_port SAMPLE_APP_PORT "${SAMPLE_APP_PORT:-3000}"
-export KEYCLOAK_PORT SAMPLE_APP_PORT
+require_port SAML_APP_PORT "${SAML_APP_PORT:-3001}"
+export KEYCLOAK_PORT SAMPLE_APP_PORT SAML_APP_PORT
 export SAMPLE_APP_ORIGIN_LOCALHOST="http://localhost:${SAMPLE_APP_PORT}"
 export SAMPLE_APP_ORIGIN_LOOPBACK="http://127.0.0.1:${SAMPLE_APP_PORT}"
 export SAMPLE_APP_REDIRECT_LOCALHOST="${SAMPLE_APP_ORIGIN_LOCALHOST}/"
 export SAMPLE_APP_REDIRECT_LOOPBACK="${SAMPLE_APP_ORIGIN_LOOPBACK}/"
 export SAMPLE_APP_POST_LOGOUT_URIS="${SAMPLE_APP_REDIRECT_LOCALHOST}##${SAMPLE_APP_REDIRECT_LOOPBACK}"
+export SAML_APP_ORIGIN_LOCALHOST="http://localhost:${SAML_APP_PORT}"
+export SAML_APP_ORIGIN_LOOPBACK="http://127.0.0.1:${SAML_APP_PORT}"
+export SAML_APP_ACS_LOCALHOST="${SAML_APP_ORIGIN_LOCALHOST}/saml/acs"
+export SAML_APP_ACS_LOOPBACK="${SAML_APP_ORIGIN_LOOPBACK}/saml/acs"
+export SAML_APP_SLO_LOCALHOST="${SAML_APP_ORIGIN_LOCALHOST}/saml/logout"
+export SAML_APP_SLO_LOOPBACK="${SAML_APP_ORIGIN_LOOPBACK}/saml/logout"
 
 echo "K12Keyring: starting Keycloak and importing realm k12 from /opt/keycloak/data/import"
 /opt/keycloak/bin/kc.sh start-dev \
@@ -124,6 +131,7 @@ fi
 touch "${READY_FILE}"
 echo "K12Keyring demo is ready."
 echo "Sample school app:    http://localhost:${SAMPLE_APP_PORT}"
+echo "SAML sample app:      http://localhost:${SAML_APP_PORT}"
 echo "Admin console (local): http://127.0.0.1:${KEYCLOAK_PORT}/admin"
 echo "Google redirect URI:   http://localhost:${KEYCLOAK_PORT}/realms/k12/broker/google/endpoint"
 echo "Entra redirect URI:    http://localhost:${KEYCLOAK_PORT}/realms/k12/broker/microsoft/endpoint"

@@ -81,6 +81,105 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "sample-school-app-saml",
+      "name": "Sample SAML school app",
+      "description": "Minimal local SAML 2.0 app that displays name, email, and role.",
+      "enabled": true,
+      "protocol": "saml",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": true,
+      "rootUrl": "${SAML_APP_ORIGIN_LOCALHOST}",
+      "baseUrl": "${SAML_APP_ORIGIN_LOCALHOST}",
+      "redirectUris": [
+        "${SAML_APP_ACS_LOCALHOST}",
+        "${SAML_APP_ACS_LOOPBACK}",
+        "${SAML_APP_SLO_LOCALHOST}",
+        "${SAML_APP_SLO_LOOPBACK}"
+      ],
+      "webOrigins": [],
+      "fullScopeAllowed": true,
+      "attributes": {
+        "saml.assertion.signature": "true",
+        "saml.server.signature": "true",
+        "saml.client.signature": "false",
+        "saml.signature.algorithm": "RSA_SHA256",
+        "saml.force.post.binding": "true",
+        "saml.authnstatement": "true",
+        "saml_force_name_id_format": "true",
+        "saml_name_id_format": "email",
+        "saml_assertion_consumer_url_post": "${SAML_APP_ACS_LOCALHOST}",
+        "saml_assertion_consumer_url_redirect": "${SAML_APP_ACS_LOCALHOST}",
+        "saml_single_logout_service_url_post": "${SAML_APP_SLO_LOCALHOST}",
+        "saml_single_logout_service_url_redirect": "${SAML_APP_SLO_LOCALHOST}"
+      },
+      "protocolMappers": [
+        {
+          "name": "name",
+          "protocol": "saml",
+          "protocolMapper": "saml-user-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "name",
+            "attribute.name": "name",
+            "friendly.name": "name",
+            "attribute.nameformat": "Basic"
+          }
+        },
+        {
+          "name": "email",
+          "protocol": "saml",
+          "protocolMapper": "saml-user-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "email",
+            "attribute.name": "email",
+            "friendly.name": "email",
+            "attribute.nameformat": "Basic"
+          }
+        },
+        {
+          "name": "role",
+          "protocol": "saml",
+          "protocolMapper": "saml-user-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "school_role",
+            "attribute.name": "role",
+            "friendly.name": "role",
+            "attribute.nameformat": "Basic"
+          }
+        },
+        {
+          "name": "firstName",
+          "protocol": "saml",
+          "protocolMapper": "saml-user-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "firstName",
+            "attribute.name": "firstName",
+            "friendly.name": "firstName",
+            "attribute.nameformat": "Basic"
+          }
+        },
+        {
+          "name": "lastName",
+          "protocol": "saml",
+          "protocolMapper": "saml-user-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "lastName",
+            "attribute.name": "lastName",
+            "friendly.name": "lastName",
+            "attribute.nameformat": "Basic"
+          }
+        }
+      ]
     }
   ],
   "users": [
@@ -92,7 +191,8 @@
       "lastName": "Student",
       "email": "demo.student@example.com",
       "attributes": {
-        "school_role": ["student"]
+        "school_role": ["student"],
+        "name": ["Demo Student"]
       },
       "credentials": [
         {

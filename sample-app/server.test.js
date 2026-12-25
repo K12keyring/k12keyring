@@ -190,6 +190,7 @@ test("realm redirect URIs are exact placeholders and the entrypoint derives them
   const readme = fs.readFileSync(path.join(__dirname, "../README.md"), "utf8");
   assert.match(readme, /KEYCLOAK_PORT/);
   assert.match(readme, /SAMPLE_APP_PORT/);
+  assert.match(readme, /SAML_APP_PORT/);
   assert.match(readme, /entrypoint\.sh/);
   assert.match(readme, /sample-app\/server\.js/);
   assert.match(readme, /sample-app\/public\/app\.js/);
