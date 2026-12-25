@@ -1,7 +1,7 @@
 FROM node:24.23.0-alpine
 
 WORKDIR /app
-COPY server.js ./
+COPY server.js token.js ./
 COPY public ./public
 
 ENV PORT=3000
