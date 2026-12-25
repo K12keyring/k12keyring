@@ -33,20 +33,20 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "frontchannelLogout": true,
-      "rootUrl": "http://localhost:3000",
-      "baseUrl": "http://localhost:3000",
+      "rootUrl": "${SAMPLE_APP_ORIGIN_LOCALHOST}",
+      "baseUrl": "${SAMPLE_APP_ORIGIN_LOCALHOST}",
       "redirectUris": [
-        "http://localhost:3000/*",
-        "http://127.0.0.1:3000/*"
+        "${SAMPLE_APP_REDIRECT_LOCALHOST}",
+        "${SAMPLE_APP_REDIRECT_LOOPBACK}"
       ],
       "webOrigins": [
-        "http://localhost:3000",
-        "http://127.0.0.1:3000"
+        "${SAMPLE_APP_ORIGIN_LOCALHOST}",
+        "${SAMPLE_APP_ORIGIN_LOOPBACK}"
       ],
       "fullScopeAllowed": true,
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "+"
+        "post.logout.redirect.uris": "${SAMPLE_APP_POST_LOGOUT_URIS}"
       },
       "protocolMappers": [
         {
