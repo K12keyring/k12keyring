@@ -154,6 +154,7 @@ SECURITY.md
 docker-compose.yml
 .env.example
 .gitignore
+.github/workflows/ci.yml
 keycloak/realm/k12-realm.json
 keycloak/Dockerfile
 keycloak/entrypoint.sh
@@ -196,6 +197,14 @@ If you change `KEYCLOAK_PORT`, also change the redirect URI registered at Google
 **The admin console does not open from another machine.** That is intentional. Use the SSH tunnel above.
 
 **The generated admin password scrolled away.** `docker compose logs keycloak` shows it. A new container generates a new one only when `.env` does not set `KEYCLOAK_ADMIN_PASSWORD`.
+
+## Continuous Integration
+
+Pull requests that target `main`, and pushes to `main`, run [`.github/workflows/ci.yml`](.github/workflows/ci.yml). The workflow needs no repository secrets.
+
+- `unit-tests` installs the SAML app lockfile and runs `node --test` on the OpenID Connect and SAML sample-app tests with Node 24.23.0.
+- `docker-smoke` copies `.env.example` to `.env`, starts the stack with `docker compose up --build -d`, and waits until Keycloak is healthy and the log contains `K12Keyring demo is ready.` It then runs `node sample-app/smoke.js` and `node saml-app/smoke.js` as `demo.student`, checks that ports 8080, 3000, and 3001 are published on `127.0.0.1` only, and always tears the stack down with `docker compose down -v`.
+- `container-scan` builds the Compose images and scans `keycloak`, `sample-app`, and `saml-app` with Trivy. The job prints HIGH and CRITICAL OS and library CVEs, ignores unfixed findings, and fails only when a CRITICAL finding has a vendor fix.
 
 ## License
 

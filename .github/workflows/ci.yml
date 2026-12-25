@@ -1,0 +1,239 @@
+# Copyright 2026 K12Keyring contributors
+# SPDX-License-Identifier: Apache-2.0
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    name: unit-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js 24.23.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.23.0"
+
+      - name: Install SAML app test dependencies
+        working-directory: saml-app
+        run: npm ci
+
+      - name: Run unit tests
+        run: node --test sample-app/token.test.js sample-app/server.test.js saml-app/saml.test.js saml-app/server.test.js
+
+  docker-smoke:
+    name: docker-smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js 24.23.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.23.0"
+
+      - name: Copy placeholder environment file
+        run: cp .env.example .env
+
+      - name: Build and start the Compose stack
+        run: docker compose up --build -d
+
+      - name: Wait for Keycloak and the sample apps
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 360))
+          while (( SECONDS < deadline )); do
+            keycloak_id="$(docker compose ps -q keycloak || true)"
+            sample_id="$(docker compose ps -q sample-app || true)"
+            saml_id="$(docker compose ps -q saml-app || true)"
+            keycloak_health="missing"
+            sample_health="missing"
+            saml_health="missing"
+            if [[ -n "${keycloak_id}" ]]; then
+              keycloak_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "${keycloak_id}")"
+            fi
+            if [[ -n "${sample_id}" ]]; then
+              sample_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "${sample_id}")"
+            fi
+            if [[ -n "${saml_id}" ]]; then
+              saml_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "${saml_id}")"
+            fi
+            if [[ "${keycloak_health}" == "unhealthy" || "${sample_health}" == "unhealthy" || "${saml_health}" == "unhealthy" ]]; then
+              echo "A Compose service became unhealthy: keycloak=${keycloak_health} sample-app=${sample_health} saml-app=${saml_health}" >&2
+              exit 1
+            fi
+            if [[ "${keycloak_health}" == "healthy" ]] \
+              && docker compose logs keycloak --no-color | grep -Fq "K12Keyring demo is ready." \
+              && [[ "${sample_health}" == "healthy" ]] \
+              && [[ "${saml_health}" == "healthy" ]]; then
+              echo "Keycloak is healthy, the demo is ready, and both sample apps are healthy."
+              exit 0
+            fi
+            echo "Waiting for readiness: keycloak=${keycloak_health} sample-app=${sample_health} saml-app=${saml_health}"
+            sleep 5
+          done
+          echo "Timed out waiting for Keycloak to become healthy and print 'K12Keyring demo is ready.'" >&2
+          exit 1
+
+      - name: Run OpenID Connect smoke checks
+        run: node sample-app/smoke.js
+
+      - name: Run SAML smoke checks
+        run: node saml-app/smoke.js
+
+      - name: Confirm published ports bind to loopback only
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import subprocess
+          import sys
+
+          required = (8080, 3000, 3001)
+          output = subprocess.check_output(["ss", "-lntH"], text=True)
+          seen = {port: [] for port in required}
+          for line in output.splitlines():
+              columns = line.split()
+              if len(columns) < 4:
+                  continue
+              local = columns[3]
+              if local.startswith("["):
+                  host, port_text = local[1:].rsplit("]:", 1)
+              else:
+                  host, port_text = local.rsplit(":", 1)
+              port = int(port_text)
+              if port in seen:
+                  seen[port].append(host)
+
+          failed = False
+          for port in required:
+              hosts = seen[port]
+              print(f"port {port}: {', '.join(hosts) if hosts else 'not listening'}")
+              if hosts != ["127.0.0.1"]:
+                  failed = True
+          if failed:
+              print("Published demo ports must bind to 127.0.0.1 only.", file=sys.stderr)
+              sys.exit(1)
+          PY
+
+      - name: Dump Compose logs
+        if: always()
+        run: docker compose logs --no-color
+
+      - name: Tear down the Compose stack
+        if: always()
+        run: docker compose down -v
+
+  container-scan:
+    name: container-scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Copy placeholder environment file
+        run: cp .env.example .env
+
+      - name: Build Compose images
+        run: docker compose build
+
+      # Report HIGH and CRITICAL findings, including those with a vendor fix.
+      # ignore-unfixed keeps an unfixed upstream base CVE from failing the job.
+      - name: Report Keycloak image HIGH and CRITICAL CVEs
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: k12keyring-keycloak:26.8.2
+          format: table
+          exit-code: "0"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          scanners: vuln
+          hide-progress: true
+          timeout: 10m
+
+      - name: Report sample-app image HIGH and CRITICAL CVEs
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: k12keyring-sample-app:24.23.0
+          format: table
+          exit-code: "0"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          scanners: vuln
+          hide-progress: true
+          timeout: 10m
+
+      - name: Report saml-app image HIGH and CRITICAL CVEs
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: k12keyring-saml-app:24.23.0
+          format: table
+          exit-code: "0"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          scanners: vuln
+          hide-progress: true
+          timeout: 10m
+
+      # Fail only on fixed CRITICAL findings. The pinned Keycloak and Node
+      # bases currently have fixed HIGH findings and no fixed CRITICAL findings.
+      - name: Fail on fixed CRITICAL CVEs in the Keycloak image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: k12keyring-keycloak:26.8.2
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL
+          scanners: vuln
+          hide-progress: true
+          timeout: 10m
+
+      - name: Fail on fixed CRITICAL CVEs in the sample-app image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: k12keyring-sample-app:24.23.0
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL
+          scanners: vuln
+          hide-progress: true
+          timeout: 10m
+
+      - name: Fail on fixed CRITICAL CVEs in the saml-app image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: k12keyring-saml-app:24.23.0
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL
+          scanners: vuln
+          hide-progress: true
+          timeout: 10m
