@@ -221,6 +221,7 @@ async function main() {
   check("profile name", profile.claims && profile.claims.name === "Demo Student", JSON.stringify(profile.claims));
   check("profile email", profile.claims.email === "demo.student@example.com");
   check("profile role", profile.claims.role === "student");
+  check("profile external_id", profile.claims.external_id === "local:demo-student", JSON.stringify(profile.claims));
   check("profile expiry is in the future", typeof profile.expiresAt === "number" && profile.expiresAt > Date.now());
 
   const payload = JSON.parse(Buffer.from(tokens.id_token.split(".")[1], "base64url").toString("utf8"));

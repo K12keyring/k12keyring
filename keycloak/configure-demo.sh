@@ -4,11 +4,14 @@
 #
 # Idempotent demo setup that a realm file cannot apply to the built-in master
 # realm: require TOTP before the admin console opens, and make sure Google and
-# Entra users receive the same name, email, and role profile.
+# Entra users receive the same name, email, role, and external ID profile.
+# Also keeps the Keycloak 26.8.2 verified-email first-broker-login flow in place.
 
 set -euo pipefail
 
 ADMIN_USER="${1:-admin}"
+BROKER_FLOW="first broker login verified email"
+BROKER_FLOW_PATH="first%20broker%20login%20verified%20email"
 
 kcadm() {
   local command="$1"
@@ -29,7 +32,22 @@ execution_csv() {
   local realm="$1"
   local flow="$2"
   kcadm get "authentication/flows/${flow}/executions" -r "${realm}" \
-    --format csv --noquotes --fields id,providerId,displayName,level
+    --format csv --noquotes --fields id,providerId,displayName,requirement,level
+}
+
+execution_requirement() {
+  local csv="$1"
+  local provider="$2"
+  local line id row_provider display requirement level
+  while IFS= read -r line; do
+    [[ -z "${line}" || "${line}" == id,* ]] && continue
+    IFS=, read -r id row_provider display requirement level <<<"${line}"
+    if [[ "${row_provider}" == "${provider}" ]]; then
+      printf '%s' "${requirement}"
+      return 0
+    fi
+  done <<<"${csv}"
+  return 1
 }
 
 # First id whose providerId matches. Optional display suffix must already have been seen.
@@ -44,7 +62,7 @@ execution_id() {
   fi
   while IFS= read -r line; do
     [[ -z "${line}" || "${line}" == id,* ]] && continue
-    IFS=, read -r id row_provider display level <<<"${line}"
+    IFS=, read -r id row_provider display requirement level <<<"${line}"
     if [[ "${seen}" -eq 0 ]]; then
       if [[ "${display}" == *"${after_display}" ]]; then
         seen=1
@@ -59,8 +77,31 @@ execution_id() {
   return 1
 }
 
+ensure_execution() {
+  local realm="$1"
+  local flow_path="$2"
+  local provider="$3"
+  local csv id
+  csv="$(execution_csv "${realm}" "${flow_path}")"
+  id="$(execution_id "${csv}" "${provider}" || true)"
+  if [[ -n "${id}" ]]; then
+    printf '%s' "${id}"
+    return 0
+  fi
+  kcadm create "authentication/flows/${flow_path}/executions/execution" -r "${realm}" -s "provider=${provider}" >/dev/null
+  csv="$(execution_csv "${realm}" "${flow_path}")"
+  id="$(execution_id "${csv}" "${provider}" || true)"
+  if [[ -z "${id}" ]]; then
+    echo "K12Keyring: could not add ${provider} to ${flow_path}" >&2
+    printf '%s\n' "${csv}" >&2
+    exit 1
+  fi
+  printf '%s' "${id}"
+}
+
 echo "K12Keyring: requiring TOTP on the master realm browser flow"
-if ! kcadm get authentication/flows/browser-mfa -r master >/dev/null 2>&1; then
+if ! kcadm get authentication/flows -r master --format csv --noquotes --fields alias \
+  | grep -x browser-mfa >/dev/null; then
   kcadm create authentication/flows/browser/copy -r master -s newName=browser-mfa >/dev/null
 fi
 
@@ -104,29 +145,66 @@ if ! kcadm get "users/${admin_id}/credentials" -r master --format csv --noquotes
   kcadm update "users/${admin_id}" -r master -s 'requiredActions=["CONFIGURE_TOTP"]'
 fi
 
-echo "K12Keyring: skipping the first-login profile form in realm k12"
-broker_csv="$(execution_csv k12 "first%20broker%20login")"
+echo "K12Keyring: ensuring the verified-email first broker login flow in realm k12"
+if ! kcadm get authentication/flows -r k12 --format csv --noquotes --fields alias \
+  | grep -x "${BROKER_FLOW}" >/dev/null; then
+  kcadm create authentication/flows -r k12 \
+    -s "alias=${BROKER_FLOW}" \
+    -s providerId=basic-flow \
+    -s topLevel=true \
+    -s builtIn=false \
+    -s 'description=Skip the profile form. Create a new user when the brokered identity is unique. Auto-link an existing user only when Keycloak 26.8.2 treats the brokered email as verified.' >/dev/null
+fi
+
+review_id="$(ensure_execution k12 "${BROKER_FLOW_PATH}" idp-review-profile)"
+create_id="$(ensure_execution k12 "${BROKER_FLOW_PATH}" idp-create-user-if-unique)"
+autolink_id="$(ensure_execution k12 "${BROKER_FLOW_PATH}" idp-auto-link)"
+require_execution k12 "${BROKER_FLOW_PATH}" "${review_id}" DISABLED
+require_execution k12 "${BROKER_FLOW_PATH}" "${create_id}" ALTERNATIVE
+require_execution k12 "${BROKER_FLOW_PATH}" "${autolink_id}" ALTERNATIVE
+
+kcadm update realms/k12 -s "firstBrokerLoginFlow=${BROKER_FLOW}"
+
+broker_csv="$(execution_csv k12 "${BROKER_FLOW_PATH}")"
 review_id="$(execution_id "${broker_csv}" idp-review-profile || true)"
-if [[ -z "${review_id}" ]]; then
-  echo "K12Keyring: could not find the review-profile step" >&2
+create_id="$(execution_id "${broker_csv}" idp-create-user-if-unique || true)"
+autolink_id="$(execution_id "${broker_csv}" idp-auto-link || true)"
+if [[ -z "${review_id}" || -z "${create_id}" || -z "${autolink_id}" ]]; then
+  echo "K12Keyring: verified-email first broker login flow is missing a required step" >&2
   printf '%s\n' "${broker_csv}" >&2
   exit 1
 fi
-require_execution k12 "first%20broker%20login" "${review_id}" DISABLED
+if [[ "$(execution_requirement "${broker_csv}" idp-review-profile || true)" != "DISABLED" ]]; then
+  echo "K12Keyring: review-profile must stay disabled on ${BROKER_FLOW}" >&2
+  exit 1
+fi
+if [[ "$(execution_requirement "${broker_csv}" idp-create-user-if-unique || true)" != "ALTERNATIVE" ]]; then
+  echo "K12Keyring: create-user-if-unique must stay alternative on ${BROKER_FLOW}" >&2
+  exit 1
+fi
+if [[ "$(execution_requirement "${broker_csv}" idp-auto-link || true)" != "ALTERNATIVE" ]]; then
+  echo "K12Keyring: auto-link must stay alternative on ${BROKER_FLOW}" >&2
+  exit 1
+fi
+
+mapper_names() {
+  local alias="$1"
+  kcadm get "identity-provider/instances/${alias}/mappers" -r k12 \
+    --format csv --noquotes --fields name
+}
 
 mapper_exists() {
-  local alias="$1"
+  local names="$1"
   local name="$2"
-  kcadm get "identity-provider/instances/${alias}/mappers" -r k12 \
-    --format csv --noquotes --fields name \
-    | grep -x "${name}" >/dev/null
+  printf '%s\n' "${names}" | grep -x "${name}" >/dev/null
 }
 
 ensure_mapper() {
   local alias="$1"
   local name="$2"
   local body="$3"
-  if mapper_exists "${alias}" "${name}"; then
+  local names="$4"
+  if mapper_exists "${names}" "${name}"; then
     return 0
   fi
   printf '%s\n' "${body}" | kcadm create "identity-provider/instances/${alias}/mappers" -r k12 -f - >/dev/null
@@ -137,6 +215,7 @@ attribute_mapper() {
   local name="$2"
   local claim="$3"
   local attribute="$4"
+  local names="$5"
   ensure_mapper "${alias}" "${name}" "$(cat <<EOF
 {
   "name": "${name}",
@@ -149,15 +228,38 @@ attribute_mapper() {
   }
 }
 EOF
-)"
+)" "${names}"
+}
+
+social_attribute_mapper() {
+  local alias="$1"
+  local name="$2"
+  local mapper="$3"
+  local field="$4"
+  local attribute="$5"
+  local names="$6"
+  ensure_mapper "${alias}" "${name}" "$(cat <<EOF
+{
+  "name": "${name}",
+  "identityProviderAlias": "${alias}",
+  "identityProviderMapper": "${mapper}",
+  "config": {
+    "syncMode": "FORCE",
+    "jsonField": "${field}",
+    "userAttribute": "${attribute}"
+  }
+}
+EOF
+)" "${names}"
 }
 
 role_mappers() {
   local alias="$1"
   local prefix="$2"
-  attribute_mapper "${alias}" "${prefix}-email" email email
-  attribute_mapper "${alias}" "${prefix}-given-name" given_name firstName
-  attribute_mapper "${alias}" "${prefix}-family-name" family_name lastName
+  local names="$3"
+  attribute_mapper "${alias}" "${prefix}-email" email email "${names}"
+  attribute_mapper "${alias}" "${prefix}-given-name" given_name firstName "${names}"
+  attribute_mapper "${alias}" "${prefix}-family-name" family_name lastName "${names}"
   ensure_mapper "${alias}" "${prefix}-school-role" "$(cat <<EOF
 {
   "name": "${prefix}-school-role",
@@ -170,7 +272,7 @@ role_mappers() {
   }
 }
 EOF
-)"
+)" "${names}"
   ensure_mapper "${alias}" "${prefix}-student-role" "$(cat <<EOF
 {
   "name": "${prefix}-student-role",
@@ -182,7 +284,43 @@ EOF
   }
 }
 EOF
-)"
+)" "${names}"
+}
+
+client_uuid() {
+  local client_id="$1"
+  kcadm get clients -r k12 -q "clientId=${client_id}" \
+    --format csv --noquotes --fields id,clientId \
+    | while IFS=, read -r id row_client; do
+        if [[ "${row_client}" == "${client_id}" ]]; then
+          printf '%s' "${id}"
+          break
+        fi
+      done
+}
+
+protocol_mapper_exists() {
+  local uuid="$1"
+  local name="$2"
+  kcadm get "clients/${uuid}/protocol-mappers/models" -r k12 \
+    --format csv --noquotes --fields name \
+    | grep -x "${name}" >/dev/null
+}
+
+ensure_protocol_mapper() {
+  local client_id="$1"
+  local name="$2"
+  local body="$3"
+  local uuid
+  uuid="$(client_uuid "${client_id}")"
+  if [[ -z "${uuid}" ]]; then
+    echo "K12Keyring: client ${client_id} was not imported" >&2
+    exit 1
+  fi
+  if protocol_mapper_exists "${uuid}" "${name}"; then
+    return 0
+  fi
+  printf '%s\n' "${body}" | kcadm create "clients/${uuid}/protocol-mappers/models" -r k12 -f - >/dev/null
 }
 
 for alias in google microsoft; do
@@ -193,10 +331,54 @@ for alias in google microsoft; do
     echo "K12Keyring: ${alias} client id was not substituted from the environment" >&2
     exit 1
   fi
+  kcadm update "identity-provider/instances/${alias}" -r k12 \
+    -s trustEmail=false \
+    -s "firstBrokerLoginFlowAlias=${BROKER_FLOW}"
 done
 
-role_mappers google google
-role_mappers microsoft entra
+google_mappers="$(mapper_names google)"
+microsoft_mappers="$(mapper_names microsoft)"
+role_mappers google google "${google_mappers}"
+role_mappers microsoft entra "${microsoft_mappers}"
+social_attribute_mapper google google-external-id google-user-attribute-mapper sub external_id "${google_mappers}"
+social_attribute_mapper microsoft entra-external-id microsoft-user-attribute-mapper id external_id "${microsoft_mappers}"
+
+ensure_protocol_mapper sample-school-app external-id "$(cat <<'EOF'
+{
+  "name": "external-id",
+  "protocol": "openid-connect",
+  "protocolMapper": "oidc-usermodel-attribute-mapper",
+  "consentRequired": false,
+  "config": {
+    "user.attribute": "external_id",
+    "claim.name": "external_id",
+    "jsonType.label": "String",
+    "id.token.claim": "true",
+    "access.token.claim": "true",
+    "userinfo.token.claim": "true",
+    "introspection.token.claim": "true",
+    "multivalued": "false",
+    "aggregate.attrs": "false"
+  }
+}
+EOF
+)"
+
+ensure_protocol_mapper sample-school-app-saml external_id "$(cat <<'EOF'
+{
+  "name": "external_id",
+  "protocol": "saml",
+  "protocolMapper": "saml-user-attribute-mapper",
+  "consentRequired": false,
+  "config": {
+    "user.attribute": "external_id",
+    "attribute.name": "external_id",
+    "friendly.name": "external_id",
+    "attribute.nameformat": "Basic"
+  }
+}
+EOF
+)"
 
 kcadm set-password -r k12 --username demo.student --new-password 'demo-student' >/dev/null
 
@@ -218,15 +400,17 @@ if [[ -z "${demo_id}" ]]; then
   exit 1
 fi
 
-if ! kcadm get "users/${demo_id}" -r k12 --fields 'attributes(school_role)' \
-  | grep -E '"school_role"' >/dev/null; then
-  kcadm update "users/${demo_id}" -r k12 \
-    -s 'firstName=Demo' \
-    -s 'lastName=Student' \
-    -s 'email=demo.student@example.com' \
-    -s 'emailVerified=true' \
-    -s 'attributes.school_role=["student"]' \
-    -s 'attributes.name=["Demo Student"]'
-fi
+kcadm update "users/${demo_id}" -r k12 \
+  -s 'firstName=Demo' \
+  -s 'lastName=Student' \
+  -s 'email=demo.student@example.com' \
+  -s 'emailVerified=true' \
+  -s 'attributes.school_role=["student"]' \
+  -s 'attributes.name=["Demo Student"]' \
+  -s 'attributes.external_id=["local:demo-student"]'
 
-echo "K12Keyring: admin browser flow is browser-mfa and broker profile mappers are present"
+# Keycloak 26.8.2 admin user GET does not echo unmanaged attributes, even when
+# they are stored. The live smoke scripts check that demo.student tokens and
+# assertions carry external_id=local:demo-student.
+
+echo "K12Keyring: admin browser flow is browser-mfa, verified-email broker linking is on, and profile mappers are present"

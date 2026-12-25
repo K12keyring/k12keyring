@@ -6,6 +6,7 @@
   "registrationAllowed": false,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
+  "firstBrokerLoginFlow": "first broker login verified email",
   "resetPasswordAllowed": false,
   "editUsernameAllowed": false,
   "bruteForceProtected": false,
@@ -24,7 +25,7 @@
     {
       "clientId": "sample-school-app",
       "name": "Sample school app",
-      "description": "Minimal local app that displays name, email, and role.",
+      "description": "Minimal local app that displays name, email, role, and external ID.",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": true,
@@ -79,13 +80,30 @@
             "access.token.claim": "true",
             "userinfo.token.claim": "true"
           }
+        },
+        {
+          "name": "external-id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "external_id",
+            "claim.name": "external_id",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true",
+            "multivalued": "false",
+            "aggregate.attrs": "false"
+          }
         }
       ]
     },
     {
       "clientId": "sample-school-app-saml",
       "name": "Sample SAML school app",
-      "description": "Minimal local SAML 2.0 app that displays name, email, and role.",
+      "description": "Minimal local SAML 2.0 app that displays name, email, role, and external ID.",
       "enabled": true,
       "protocol": "saml",
       "publicClient": true,
@@ -178,6 +196,18 @@
             "friendly.name": "lastName",
             "attribute.nameformat": "Basic"
           }
+        },
+        {
+          "name": "external_id",
+          "protocol": "saml",
+          "protocolMapper": "saml-user-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "external_id",
+            "attribute.name": "external_id",
+            "friendly.name": "external_id",
+            "attribute.nameformat": "Basic"
+          }
         }
       ]
     }
@@ -192,7 +222,8 @@
       "email": "demo.student@example.com",
       "attributes": {
         "school_role": ["student"],
-        "name": ["Demo Student"]
+        "name": ["Demo Student"],
+        "external_id": ["local:demo-student"]
       },
       "credentials": [
         {
@@ -210,11 +241,11 @@
       "displayName": "Google",
       "providerId": "google",
       "enabled": true,
-      "trustEmail": true,
+      "trustEmail": false,
       "storeToken": false,
       "linkOnly": false,
       "addReadTokenRoleOnCreate": false,
-      "firstBrokerLoginFlowAlias": "first broker login",
+      "firstBrokerLoginFlowAlias": "first broker login verified email",
       "config": {
         "clientId": "${GOOGLE_CLIENT_ID}",
         "clientSecret": "${GOOGLE_CLIENT_SECRET}",
@@ -231,11 +262,11 @@
       "displayName": "Microsoft Entra",
       "providerId": "microsoft",
       "enabled": true,
-      "trustEmail": true,
+      "trustEmail": false,
       "storeToken": false,
       "linkOnly": false,
       "addReadTokenRoleOnCreate": false,
-      "firstBrokerLoginFlowAlias": "first broker login",
+      "firstBrokerLoginFlowAlias": "first broker login verified email",
       "config": {
         "clientId": "${ENTRA_CLIENT_ID}",
         "clientSecret": "${ENTRA_CLIENT_SECRET}",
@@ -299,6 +330,16 @@
       }
     },
     {
+      "name": "google-external-id",
+      "identityProviderAlias": "google",
+      "identityProviderMapper": "google-user-attribute-mapper",
+      "config": {
+        "syncMode": "FORCE",
+        "jsonField": "sub",
+        "userAttribute": "external_id"
+      }
+    },
+    {
       "name": "entra-email",
       "identityProviderAlias": "microsoft",
       "identityProviderMapper": "oidc-user-attribute-idp-mapper",
@@ -346,6 +387,48 @@
         "syncMode": "FORCE",
         "role": "student"
       }
+    },
+    {
+      "name": "entra-external-id",
+      "identityProviderAlias": "microsoft",
+      "identityProviderMapper": "microsoft-user-attribute-mapper",
+      "config": {
+        "syncMode": "FORCE",
+        "jsonField": "id",
+        "userAttribute": "external_id"
+      }
+    }
+  ],
+  "authenticationFlows": [
+    {
+      "alias": "first broker login verified email",
+      "description": "Skip the profile form. Create a new user when the brokered identity is unique. Auto-link an existing user only when Keycloak 26.8.2 treats the brokered email as verified.",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "idp-review-profile",
+          "authenticatorFlow": false,
+          "requirement": "DISABLED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "idp-create-user-if-unique",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "idp-auto-link",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 30,
+          "userSetupAllowed": false
+        }
+      ]
     }
   ]
 }

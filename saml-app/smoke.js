@@ -168,6 +168,7 @@ async function main() {
   check("profile name", /data-field="name">Demo Student</.test(profilePage.body), profilePage.body.slice(0, 400));
   check("profile email", /data-field="email">demo\.student@example\.com</.test(profilePage.body));
   check("profile role", /data-field="role">student</.test(profilePage.body));
+  check("profile external_id", /data-field="external_id">local:demo-student</.test(profilePage.body), profilePage.body.slice(0, 500));
 
   const oidc = await request("http://127.0.0.1:" + samplePort + "/health");
   check("OIDC sample app is still up", oidc.status === 200, "status " + oidc.status);

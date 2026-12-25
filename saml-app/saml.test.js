@@ -13,6 +13,7 @@ const {
   verifySamlResponse,
   certificatesFromDescriptor,
   pemFromCert,
+  profileFromAttributes,
 } = require("./saml");
 
 const { privateKey, publicKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -45,6 +46,7 @@ function unsignedXml(overrides = {}) {
     name: "Demo Student",
     email: "demo.student@example.com",
     role: "student",
+    external_id: "local:demo-student",
     signAssertion: true,
     signResponse: false,
     ...overrides,
@@ -73,6 +75,7 @@ function unsignedXml(overrides = {}) {
     '<saml:Attribute Name="name"><saml:AttributeValue>' + values.name + "</saml:AttributeValue></saml:Attribute>" +
     '<saml:Attribute Name="email"><saml:AttributeValue>' + values.email + "</saml:AttributeValue></saml:Attribute>" +
     '<saml:Attribute Name="role"><saml:AttributeValue>' + values.role + "</saml:AttributeValue></saml:Attribute>" +
+    (values.external_id == null ? "" : '<saml:Attribute Name="external_id"><saml:AttributeValue>' + values.external_id + "</saml:AttributeValue></saml:Attribute>") +
     "</saml:AttributeStatement>" +
     "</saml:Assertion></samlp:Response>";
   return { xml, values };
@@ -130,7 +133,33 @@ test("accepts a realm-signed assertion and returns the profile claims", () => {
   assert.equal(verified.profile.name, "Demo Student");
   assert.equal(verified.profile.email, "demo.student@example.com");
   assert.equal(verified.profile.role, "student");
+  assert.equal(verified.profile.external_id, "local:demo-student");
   assert.equal(verified.assertionId, "_assertion123");
+});
+
+test("reads external_id and treats a missing or empty value as empty", () => {
+  assert.equal(profileFromAttributes({
+    name: "Demo Student",
+    email: "demo.student@example.com",
+    role: "student",
+    external_id: "local:demo-student",
+  }).external_id, "local:demo-student");
+  assert.equal(profileFromAttributes({
+    name: "Demo Student",
+    email: "demo.student@example.com",
+    role: "student",
+  }).external_id, "");
+  assert.equal(profileFromAttributes({
+    name: "Demo Student",
+    email: "demo.student@example.com",
+    role: "student",
+    external_id: "",
+  }).external_id, "");
+
+  const missing = signedResponse({ external_id: null });
+  assert.equal(verifySamlResponse(missing.encoded, options()).profile.external_id, "");
+  const empty = signedResponse({ external_id: "" });
+  assert.equal(verifySamlResponse(empty.encoded, options()).profile.external_id, "");
 });
 
 test("rejects a bad signature and a signature from another key", () => {

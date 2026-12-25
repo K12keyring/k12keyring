@@ -1,6 +1,6 @@
 # K12Keyring
 
-K12Keyring is an open-source identity broker for K-12 schools. This Phase 1 demo runs [Keycloak](https://www.keycloak.org/) as one local realm, with Google and Microsoft Entra as identity providers, and two sample school apps that always receive the same profile: **name**, **email**, and **role**. One app signs in with OpenID Connect. The other signs in with SAML 2.0.
+K12Keyring is an open-source identity broker for K-12 schools. This Phase 1 demo runs [Keycloak](https://www.keycloak.org/) as one local realm, with Google and Microsoft Entra as identity providers, and two sample school apps that always receive the same profile: **name**, **email**, **role**, and **external ID**. One app signs in with OpenID Connect. The other signs in with SAML 2.0.
 
 Keycloak is an Apache-licensed identity and access management project. K12Keyring is not affiliated with the Keycloak project, Google, or Microsoft. Those names are used only to identify what this demo connects to.
 
@@ -99,16 +99,41 @@ Open http://localhost:3000.
    - Name: Demo Student
    - Email: demo.student@example.com
    - Role: student
+   - External ID: local:demo-student
 
 **Google or Entra**
 
 1. Choose **Sign in with Google** or **Sign in with Microsoft Entra**.
 2. Finish that provider's prompt with a test account you control.
-3. The app shows that account's name and email, and the role `student`.
+3. The app shows that account's name and email, the role `student`, and an external ID from the upstream provider.
 
-The same demo student can also sign in at http://localhost:3001. That app uses SAML 2.0. After Keycloak posts the signed assertion, the SAML app checks the signature against the realm signing certificate, then the issuer, audience, destination, request binding, and time bounds, and shows the same three fields.
+The same demo student can also sign in at http://localhost:3001. That app uses SAML 2.0. After Keycloak posts the signed assertion, the SAML app checks the signature against the realm signing certificate, then the issuer, audience, destination, request binding, and time bounds, and shows the same four fields.
 
-Phase 1 assigns the realm role `student` to every federated user, and copies email, given name, and family name into the Keycloak user. Both sample apps read one shape either way: `name`, `email`, and `role`. Google and Entra sign-in on the SAML app uses the same upstream identity providers. Clever is not part of this demo.
+Phase 1 assigns the realm role `student` to every federated user, and copies email, given name, family name, and `external_id` into the Keycloak user. Both sample apps read one shape either way: `name`, `email`, `role`, and `external_id`. Google and Entra sign-in on the SAML app uses the same upstream identity providers. Clever is not part of this demo.
+
+The local demo student uses the synthetic external ID `local:demo-student`. Google's stock Attribute Importer copies the UserInfo field `sub` into `external_id`. Keycloak's stock Microsoft provider reads Microsoft Graph `/me`, where the object ID is the field `id` (the same value Entra puts in the `oid` claim). The Microsoft Attribute Importer copies that `id` into `external_id`. Usernames stay the brokered email or the local `demo.student` name.
+
+## Verified-email account linking
+
+Google and Microsoft Entra use the realm flow `first broker login verified email` on Keycloak 26.8.2. The flow is also stored in `keycloak/realm/k12-realm.json`, and `keycloak/configure-demo.sh` recreates or repairs it on every start:
+
+| Step | Authenticator | Requirement |
+| --- | --- | --- |
+| Review Profile | `idp-review-profile` | Disabled, so a complete brokered profile does not stop on a form |
+| Create User If Unique | `idp-create-user-if-unique` | Alternative. Creates and links a new Keycloak user when no local account has the same email or username |
+| Automatically set existing user | `idp-auto-link` | Alternative. Links the brokered identity to the existing local account |
+
+On Keycloak 26.8.2, `idp-auto-link` links an existing account matched by email only when the identity provider reports a verified email, or when **Trust Email** is on. Trust Email skips that verified-email check, including when the provider sent `email_verified=false`. This demo leaves **Trust Email** off for Google and Microsoft Entra.
+
+A live container check against a test OpenID Connect provider on this same Keycloak 26.8.2 build showed:
+
+- `email_verified=true` auto-linked to the existing local account with the same email.
+- `email_verified=false` did not auto-link. The first-broker-login flow stopped with **Invalid username or password**, and the local account stayed unlinked.
+- Turning **Trust Email** on then allowed that same unverified email to auto-link.
+
+Google can send `email_verified`. Keycloak's stock Microsoft provider never receives an `email_verified` claim, so an Entra sign-in whose email matches an existing Keycloak user is refused rather than linked silently. A first Entra or Google sign-in whose email is not already in the realm still creates a new user.
+
+`idp-detect-existing-broker-user` is the stock "existing users only" authenticator. It is the wrong step here, because this demo still creates a Keycloak user on the first Google or Entra sign-in. Existing-user detection for linking is done by `idp-create-user-if-unique`, which records the matching local account for `idp-auto-link`.
 
 ### 5. Confirm admin MFA (about 3 minutes)
 
@@ -167,9 +192,9 @@ site-README.md
 
 `site/` is the not-yet-published landing page. It is not served by the local demo.
 
-The sample app is a public OpenID Connect client using authorization code and PKCE. It has no client secret. The browser finishes the code exchange, then `sample-app/server.js` checks the ID token before any profile is shown: the signature against the realm's JWKS, the issuer, the audience, the expiry, and a required nonce. The browser keeps that sign-in only until the token's expiry and asks the server to check it again on the next load. Keycloak's built-in profile and email scopes supply the name and email. A protocol mapper copies the user attribute `school_role` to the `role` claim. Google and Entra mappers set that attribute to `student` and grant the realm role `student`.
+The sample app is a public OpenID Connect client using authorization code and PKCE. It has no client secret. The browser finishes the code exchange, then `sample-app/server.js` checks the ID token before any profile is shown: the signature against the realm's JWKS, the issuer, the audience, the expiry, and a required nonce. The browser keeps that sign-in only until the token's expiry and asks the server to check it again on the next load. Keycloak's built-in profile and email scopes supply the name and email. Protocol mappers copy the user attributes `school_role` and `external_id` to the `role` and `external_id` claims. Google and Entra mappers set `school_role` to `student` and grant the realm role `student`.
 
-The SAML sample app is a SAML 2.0 service provider. It has no client secret. Keycloak signs the assertion with the realm SAML key. `saml-app/saml.js` checks that signature, then the issuer, audience, destination, `InResponseTo`, and `NotBefore` / `NotOnOrAfter`, and rejects unsigned, tampered, wrong-audience, or expired assertions. Protocol mappers emit `name`, `email`, and `role`.
+The SAML sample app is a SAML 2.0 service provider. It has no client secret. Keycloak signs the assertion with the realm SAML key. `saml-app/saml.js` checks that signature, then the issuer, audience, destination, `InResponseTo`, and `NotBefore` / `NotOnOrAfter`, and rejects unsigned, tampered, wrong-audience, or expired assertions. Protocol mappers emit `name`, `email`, `role`, and `external_id`.
 
 Startup also copies the master realm browser flow to `browser-mfa`, requires the one-time-password form, and sets **Configure OTP** on the admin user until an authenticator is enrolled. The in-container admin CLI used for that setup is only on the container loopback. It is not the admin console.
 

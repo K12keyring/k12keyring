@@ -141,6 +141,7 @@ function renderHome({ profile, status, error }) {
     .replace("{{NAME}}", htmlEscape(profile && profile.name ? profile.name : ""))
     .replace("{{EMAIL}}", htmlEscape(profile && profile.email ? profile.email : ""))
     .replace("{{ROLE}}", htmlEscape(profile && profile.role ? profile.role : ""))
+    .replace("{{EXTERNAL_ID}}", htmlEscape(profile ? (profile.external_id || "Not provided") : ""))
     .replace("{{CLAIMS}}", htmlEscape(profile ? JSON.stringify(profile, null, 2) : ""))
     .replace("{{STATUS}}", htmlEscape(status || ""))
     .replace("{{STATUS_CLASS}}", error ? "status error" : "status");
@@ -325,7 +326,7 @@ function createServer(options = {}) {
         if (seen.has(verified.assertionId)) {
           throw new SamlError("The SAML assertion was already used.", "REPLAY");
         }
-        const missing = ["name", "email", "role"].filter((field) => !verified.profile[field]);
+        const missing = ["name", "email", "role", "external_id"].filter((field) => !verified.profile[field]);
         if (missing.length) {
           throw new SamlError("The profile is missing: " + missing.join(", ") + ".", "PROFILE");
         }
