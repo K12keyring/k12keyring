@@ -656,12 +656,12 @@
       <div class="section-inner">
         <h2 id="phase-heading">What's in Phase 1</h2>
         <div class="phase-intro">
-          <p>Phase 1 is a local demo. It uses one Keycloak realm as a login broker for Google and Microsoft Entra ID sign-ins, then sends a single name, email, and role profile to a sample school app.</p>
+          <p>Phase 1 is a local demo. It uses one Keycloak realm as a login broker for Google and Microsoft Entra ID sign-ins, then sends a single name, email, and role profile to two sample school apps: one using OpenID Connect and one using SAML 2.0.</p>
         </div>
         <ul class="feature-list">
           <li>Google and Microsoft Entra ID sign-ins behind one Keycloak realm</li>
-          <li>One sample school app that shows the same name, email, and role profile no matter which source was used</li>
-          <li>The sample app connects as a public OpenID Connect client</li>
+          <li>Two sample school apps (OpenID Connect and SAML 2.0) that show the same name, email, and role profile no matter which source was used</li>
+          <li>The OpenID Connect sample app connects as a public client, and the SAML 2.0 sample app verifies signed assertions from the Keycloak realm</li>
           <li>Attribute mappers that normalize name, email, and role</li>
           <li>Realm settings stored as files so a setup can be rebuilt the same way</li>
           <li>The Keycloak admin console requires a one-time password from an authenticator app after the admin password. This demo does not ask students or teachers for a second factor.</li>
@@ -686,7 +686,7 @@
         <div class="roadmap-block">
           <h3>v1.0 <span class="planned-label">Planned</span></h3>
           <ul>
-            <li>Clever OIDC, plus a generic SAML template for ClassLink or ADFS</li>
+            <li>Clever OIDC, plus a generic upstream SAML identity-provider template for ClassLink or ADFS</li>
             <li>Account linking that auto-links only on a verified email, plus an external ID on the normalized profile</li>
             <li>Staff MFA policies (authenticator apps, security keys, or passkeys)</li>
             <li>Lockout settings and login event logs, with retention guidance</li>
