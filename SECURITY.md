@@ -18,10 +18,10 @@ Security fixes target the current `main` branch of this demo. Phase 1 is a local
 
 ## Demo credentials
 
-The synthetic user `demo.student` with password `demo-student` is a public fixture in the `k12` realm. It can sign in to the sample school app only. It is not an admin account. Do not reuse that password anywhere else.
+The synthetic users `demo.student` with password `demo-student` and `demo.staff` with password `demo-staff` are public fixtures in the `k12` realm. They can sign in to the sample school apps only. They are not admin accounts. Do not reuse those passwords anywhere else.
 
 The Keycloak admin password is not stored in git. Set `KEYCLOAK_ADMIN_PASSWORD` in `.env`, or let a fresh container generate one and print it in the log. The admin console requires a time-based one-time password after the password check. The startup script signs in with the admin CLI on the container loopback to apply that policy. That CLI cannot show an authenticator screen, so it is not a second admin console and it is not published on its own port.
 
 ## What this demo does not claim
 
-This tree does not provide production controls such as public TLS, backups, lockout, staff multi-factor policy, or log retention. Ports are published on the loopback interface so the admin console is not reachable from other machines.
+This local demo turns on temporary brute-force lockout, staff multi-factor sign-in, and login and admin event logging with a 30-day retention default. It still does not provide production controls such as public TLS or backups. Ports are published on the loopback interface so the admin console is not reachable from other machines.

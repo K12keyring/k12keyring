@@ -100,6 +100,9 @@ jobs:
       - name: Run SAML smoke checks
         run: node saml-app/smoke.js
 
+      - name: Run lockout and event-log smoke checks
+        run: node keycloak/smoke-security.js
+
       - name: Confirm published ports bind to loopback only
         run: |
           set -euo pipefail

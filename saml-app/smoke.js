@@ -153,6 +153,39 @@ async function main() {
   const acsAction = (posted.response.body.match(/<form\b[^>]*action="([^"]+)"/i) || [])[1];
   check("SAML POST form returned", Boolean(samlResponse && relayState && acsAction), posted.response.body.slice(0, 240));
   check("ACS is the exact localhost URL", decodeHtml(acsAction) === acsLocalhost, decodeHtml(acsAction || ""));
+  check(
+    "demo.student SAML login has no MFA prompt",
+    !/Mobile Authenticator|CONFIGURE_TOTP|name="otp"|Passkey Registration|webauthn/i.test(posted.response.body + posted.url),
+    posted.url,
+  );
+
+  const staffJar = new Map();
+  const staffStart = await follow(staffJar, "http://localhost:" + samlPort + "/login");
+  const staffForm = staffStart.response.body.match(/<form\b[^>]*id="kc-form-login"[^>]*>/i)
+    || staffStart.response.body.match(/<form\b[^>]*>/i);
+  check("demo staff SAML login form", Boolean(staffForm), "status " + staffStart.response.status);
+  const staffActionMatch = staffForm[0].match(/action="([^"]+)"/i);
+  check("staff SAML login form action", Boolean(staffActionMatch));
+  const staffAction = new URL(decodeHtml(staffActionMatch[1]), staffStart.url).toString();
+  const staffPosted = await follow(staffJar, staffAction, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      username: "demo.staff",
+      password: "demo-staff",
+      credentialId: "",
+    }).toString(),
+  });
+  check(
+    "demo.staff SAML login does not receive an assertion",
+    !hiddenValue(staffPosted.response.body, "SAMLResponse"),
+    staffPosted.url,
+  );
+  check(
+    "demo.staff SAML login stops at MFA setup or challenge",
+    /CONFIGURE_TOTP|Mobile Authenticator|name="otp"|Passkey Registration|webauthn|kc-totp/i.test(staffPosted.response.body + staffPosted.url),
+    staffPosted.url + " " + staffPosted.response.body.slice(0, 180).replace(/\s+/g, " "),
+  );
 
   const acs = await send(jar, decodeHtml(acsAction), {
     method: "POST",

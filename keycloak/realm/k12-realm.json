@@ -9,7 +9,7 @@
   "firstBrokerLoginFlow": "first broker login verified email",
   "resetPasswordAllowed": false,
   "editUsernameAllowed": false,
-  "bruteForceProtected": false,
+  "bruteForceProtected": true,
   "attributes": {
     "unmanagedAttributePolicy": "ENABLED"
   },
@@ -18,6 +18,10 @@
       {
         "name": "student",
         "description": "Synthetic learner role. Federated demo users receive this role so the sample app always gets a role."
+      },
+      {
+        "name": "staff",
+        "description": "Synthetic staff role. Browser sign-in requires a second factor: an authenticator app, security key, or passkey."
       }
     ]
   },
@@ -221,9 +225,15 @@
       "lastName": "Student",
       "email": "demo.student@example.com",
       "attributes": {
-        "school_role": ["student"],
-        "name": ["Demo Student"],
-        "external_id": ["local:demo-student"]
+        "school_role": [
+          "student"
+        ],
+        "name": [
+          "Demo Student"
+        ],
+        "external_id": [
+          "local:demo-student"
+        ]
       },
       "credentials": [
         {
@@ -232,7 +242,38 @@
           "temporary": false
         }
       ],
-      "realmRoles": ["student"]
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "username": "demo.staff",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Staff",
+      "email": "demo.staff@example.com",
+      "attributes": {
+        "school_role": [
+          "staff"
+        ],
+        "name": [
+          "Demo Staff"
+        ],
+        "external_id": [
+          "local:demo-staff"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo-staff",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "staff"
+      ]
     }
   ],
   "identityProviders": [
@@ -429,6 +470,284 @@
           "userSetupAllowed": false
         }
       ]
+    },
+    {
+      "alias": "k12-browser-staff-mfa",
+      "description": "Browser sign-in for realm k12. Students stay single-factor. Staff must complete a second factor.",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "authenticator": "auth-cookie"
+        },
+        {
+          "authenticatorFlow": false,
+          "requirement": "DISABLED",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "authenticator": "auth-spnego"
+        },
+        {
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 25,
+          "userSetupAllowed": false,
+          "authenticator": "identity-provider-redirector"
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "ALTERNATIVE",
+          "priority": 26,
+          "userSetupAllowed": false,
+          "flowAlias": "k12-browser-staff-mfa Organization"
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "ALTERNATIVE",
+          "priority": 30,
+          "userSetupAllowed": false,
+          "flowAlias": "k12-browser-staff-mfa forms"
+        }
+      ]
+    },
+    {
+      "alias": "k12-browser-staff-mfa Organization",
+      "description": "Organization identity-first login, copied from the stock browser flow.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticatorFlow": true,
+          "requirement": "CONDITIONAL",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "flowAlias": "k12-browser-staff-mfa Browser - Conditional Organization"
+        }
+      ]
+    },
+    {
+      "alias": "k12-browser-staff-mfa Browser - Conditional Organization",
+      "description": "Flow to determine if the organization identity-first login is used.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "authenticator": "conditional-user-configured"
+        },
+        {
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "authenticator": "organization"
+        }
+      ]
+    },
+    {
+      "alias": "k12-browser-staff-mfa forms",
+      "description": "Username, password, and staff second-factor forms.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "authenticator": "auth-username-password-form"
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "CONDITIONAL",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "flowAlias": "k12-browser-staff-mfa Browser - Conditional 2FA"
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "CONDITIONAL",
+          "priority": 21,
+          "userSetupAllowed": false,
+          "flowAlias": "k12-browser-staff-mfa staff enrollment"
+        }
+      ]
+    },
+    {
+      "alias": "k12-browser-staff-mfa Browser - Conditional 2FA",
+      "description": "Ask for a second factor only when the user has the staff role and already enrolled TOTP or WebAuthn.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "authenticator": "conditional-user-role",
+          "authenticatorConfig": "k12-staff-role-2fa"
+        },
+        {
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "authenticator": "conditional-user-configured"
+        },
+        {
+          "authenticatorFlow": false,
+          "requirement": "DISABLED",
+          "priority": 30,
+          "userSetupAllowed": false,
+          "authenticator": "conditional-credential",
+          "authenticatorConfig": "k12-browser-staff-mfa browser-conditional-credential"
+        },
+        {
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 40,
+          "userSetupAllowed": false,
+          "authenticator": "auth-otp-form"
+        },
+        {
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 50,
+          "userSetupAllowed": false,
+          "authenticator": "webauthn-authenticator"
+        },
+        {
+          "authenticatorFlow": false,
+          "requirement": "DISABLED",
+          "priority": 51,
+          "userSetupAllowed": false,
+          "authenticator": "auth-recovery-authn-code-form"
+        }
+      ]
+    },
+    {
+      "alias": "k12-browser-staff-mfa staff enrollment",
+      "description": "If the staff second-factor subflow did not run, require the staff user to enroll an authenticator app. Keycloak starts credential setup only for a REQUIRED authenticator.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "authenticator": "conditional-user-role",
+          "authenticatorConfig": "k12-staff-role-enroll"
+        },
+        {
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "authenticator": "conditional-sub-flow-executed",
+          "authenticatorConfig": "k12-staff-2fa-not-executed"
+        },
+        {
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 30,
+          "userSetupAllowed": false,
+          "authenticator": "auth-otp-form"
+        }
+      ]
+    }
+  ],
+  "permanentLockout": false,
+  "failureFactor": 5,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "maxDeltaTimeSeconds": 900,
+  "quickLoginCheckMilliSeconds": 1000,
+  "minimumQuickLoginWaitSeconds": 60,
+  "eventsEnabled": true,
+  "eventsExpiration": 2592000,
+  "eventsListeners": [
+    "jboss-logging"
+  ],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": true,
+  "browserFlow": "k12-browser-staff-mfa",
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "otpPolicyLookAheadWindow": 1,
+  "otpPolicyCodeReusable": false,
+  "webAuthnPolicyRpEntityName": "K12Keyring",
+  "webAuthnPolicyRpId": "localhost",
+  "webAuthnPolicySignatureAlgorithms": [
+    "ES256",
+    "RS256"
+  ],
+  "webAuthnPolicyAttestationConveyancePreference": "none",
+  "webAuthnPolicyAuthenticatorAttachment": "not specified",
+  "webAuthnPolicyRequireResidentKey": "not specified",
+  "webAuthnPolicyUserVerificationRequirement": "preferred",
+  "webAuthnPolicyCreateTimeout": 0,
+  "webAuthnPolicyAvoidSameAuthenticatorRegister": false,
+  "webAuthnPolicyExtraOrigins": [
+    "http://localhost:8080"
+  ],
+  "webAuthnPolicyPasswordlessRpEntityName": "K12Keyring",
+  "webAuthnPolicyPasswordlessRpId": "localhost",
+  "webAuthnPolicyPasswordlessSignatureAlgorithms": [
+    "ES256",
+    "RS256"
+  ],
+  "webAuthnPolicyPasswordlessAttestationConveyancePreference": "none",
+  "webAuthnPolicyPasswordlessAuthenticatorAttachment": "not specified",
+  "webAuthnPolicyPasswordlessRequireResidentKey": "not specified",
+  "webAuthnPolicyPasswordlessUserVerificationRequirement": "preferred",
+  "webAuthnPolicyPasswordlessCreateTimeout": 0,
+  "webAuthnPolicyPasswordlessAvoidSameAuthenticatorRegister": false,
+  "webAuthnPolicyPasswordlessExtraOrigins": [
+    "http://localhost:8080"
+  ],
+  "authenticatorConfig": [
+    {
+      "alias": "k12-staff-role-2fa",
+      "config": {
+        "condUserRole": "staff",
+        "negate": "false"
+      }
+    },
+    {
+      "alias": "k12-staff-role-enroll",
+      "config": {
+        "condUserRole": "staff",
+        "negate": "false"
+      }
+    },
+    {
+      "alias": "k12-staff-2fa-not-executed",
+      "config": {
+        "flow_to_check": "k12-browser-staff-mfa Browser - Conditional 2FA",
+        "check_result": "not-executed"
+      }
+    },
+    {
+      "alias": "k12-browser-staff-mfa browser-conditional-credential",
+      "config": {
+        "credentials": "webauthn-passwordless"
+      }
     }
   ]
 }

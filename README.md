@@ -8,7 +8,7 @@ The data in this repository is synthetic. There are no real students, staff, sch
 
 ## 15-minute quickstart
 
-You need Docker with Compose v2, and a browser on the same machine. Google and Entra are optional. The demo student works without them.
+You need Docker with Compose v2, and a browser on the same machine. Google and Entra are optional. The demo student and demo staff accounts work without them.
 
 ### 1. Create `.env` (about 2 minutes)
 
@@ -29,7 +29,7 @@ Open `.env` and set:
 
 `.env` stays on your machine. It is listed in `.gitignore`.
 
-You can skip the Google and Entra values and still sign in as the demo student. Leave the `your-...` placeholders in place until you have a client.
+You can skip the Google and Entra values and still sign in as the demo student or demo staff. Leave the `your-...` placeholders in place until you have a client.
 
 ### 2. Register the redirect URIs (about 5 minutes, only for Google or Entra)
 
@@ -101,6 +101,17 @@ Open http://localhost:3000.
    - Role: student
    - External ID: local:demo-student
 
+The student account stays single-factor. Keycloak does not ask `demo.student` to enroll or enter a second factor.
+
+**Demo staff, second factor required**
+
+1. Choose **Sign in as the demo student** again, or open the same Keycloak sign-in page from the SAML app.
+2. Username `demo.staff`, password `demo-staff`.
+3. After the password, Keycloak stops on **Mobile Authenticator Setup**. Scan the QR code with an authenticator app and enter the 6-digit code. The sample apps do not receive a session until that second factor is finished.
+4. Later staff sign-ins ask for the authenticator code. A staff user can also register a security key or passkey at http://localhost:8080/realms/k12/account and then use **Try another way** to choose that key instead of the authenticator app.
+
+`demo.staff` is a synthetic local account: email `demo.staff@example.com`, role `staff`, external ID `local:demo-staff`.
+
 **Google or Entra**
 
 1. Choose **Sign in with Google** or **Sign in with Microsoft Entra**.
@@ -143,7 +154,47 @@ Google can send `email_verified`. Keycloak's stock Microsoft provider never rece
 4. After the password, Keycloak stops on **Configure OTP**. Scan the QR code with an authenticator app and enter the 6-digit code.
 5. The next admin sign-in asks for the current code.
 
-The school realm does not ask students or teachers for a second factor. Only the Keycloak admin account is required to use one in this demo.
+The master-realm admin account still uses its own TOTP requirement. In realm `k12`, students stay single-factor. Accounts with the `staff` role must enroll and use a second factor.
+
+## Lockout, Event Logging, and Retention Guidance
+
+Realm `k12` turns on Keycloak brute-force protection with temporary lockout. A student who mistypes a password is not left permanently disabled, so the mistake does not become an IT ticket.
+
+| Setting | Demo value | Why |
+| --- | --- | --- |
+| Brute force protection | on | Repeated bad passwords pause sign-in |
+| Permanent lockout | off | The account unlocks after the wait |
+| Failures before lockout | 5 | School-friendly default |
+| First wait | 60 seconds | Short pause after the fifth failure |
+| Maximum wait | 900 seconds (15 minutes) | Caps how long a lockout can last |
+| Failure reset window | 900 seconds | Older failures drop out of the count |
+| Quick-login check | 1000 milliseconds | Two failures that close together add a short wait |
+| Minimum quick-login wait | 60 seconds | Floor for that extra wait |
+
+These values are stored in `keycloak/realm/k12-realm.json`. `keycloak/configure-demo.sh` writes them again on every start.
+
+Login events and admin events are also on:
+
+- `eventsEnabled: true`
+- `eventsExpiration: 2592000` (30 days in this local demo)
+- `eventsListeners: ["jboss-logging"]`
+- `adminEventsEnabled: true`
+- `adminEventsDetailsEnabled: true`
+
+Keycloak records logins, login errors, temporary lockouts, identity-provider (broker) logins, and admin changes. Passwords and client secrets are never written to those events.
+
+To view events in the local admin console, open http://127.0.0.1:8080/admin, switch to realm `k12`, and open the **Events** tab. Login events and admin events are listed there. The same records also go to the Keycloak container log through `jboss-logging`, so a school or district can ship the structured log stream to a SIEM. Change `eventsExpiration` in the realm, or in the admin console under **Realm settings → Events**, to match district or state retention policy. The 30-day demo value is only a local default.
+
+## Staff multi-factor sign-in
+
+Realm `k12` uses the browser flow `k12-browser-staff-mfa`. After the password:
+
+- A user with the `student` role continues with no MFA prompt and no MFA enrollment.
+- A user with the `staff` role must complete a second factor. The flow uses Keycloak's built-in **Condition - user role** check.
+- If the staff user already enrolled a factor, Keycloak accepts either a TOTP authenticator app or a WebAuthn security key / passkey.
+- If the staff user has no second factor yet, Keycloak requires authenticator-app enrollment before the sample app receives a session. After that first enrollment, the staff user can add a security key or passkey in the account console.
+
+WebAuthn for this local demo uses relying-party ID `localhost`, so a browser on the same machine can register a key or passkey over HTTP. Google and Entra demo users still receive the `student` role, so federated sign-in stays single-factor.
 
 Stop the demo with Ctrl+C, then:
 
@@ -184,6 +235,7 @@ keycloak/realm/k12-realm.json
 keycloak/Dockerfile
 keycloak/entrypoint.sh
 keycloak/configure-demo.sh
+keycloak/smoke-security.js
 sample-app/
 saml-app/
 site/
@@ -196,7 +248,7 @@ The sample app is a public OpenID Connect client using authorization code and PK
 
 The SAML sample app is a SAML 2.0 service provider. It has no client secret. Keycloak signs the assertion with the realm SAML key. `saml-app/saml.js` checks that signature, then the issuer, audience, destination, `InResponseTo`, and `NotBefore` / `NotOnOrAfter`, and rejects unsigned, tampered, wrong-audience, or expired assertions. Protocol mappers emit `name`, `email`, `role`, and `external_id`.
 
-Startup also copies the master realm browser flow to `browser-mfa`, requires the one-time-password form, and sets **Configure OTP** on the admin user until an authenticator is enrolled. The in-container admin CLI used for that setup is only on the container loopback. It is not the admin console.
+Startup also copies the master realm browser flow to `browser-mfa`, requires the one-time-password form, and sets **Configure OTP** on the admin user until an authenticator is enrolled. The same startup script keeps realm `k12` lockout, event logging, `demo.staff`, and the staff MFA browser flow in place. The in-container admin CLI used for that setup is only on the container loopback. It is not the admin console.
 
 ## Troubleshooting
 
@@ -228,7 +280,7 @@ If you change `KEYCLOAK_PORT`, also change the redirect URI registered at Google
 Pull requests that target `main`, and pushes to `main`, run [`.github/workflows/ci.yml`](.github/workflows/ci.yml). The workflow needs no repository secrets.
 
 - `unit-tests` installs the SAML app lockfile and runs `node --test` on the OpenID Connect and SAML sample-app tests with Node 24.23.0.
-- `docker-smoke` copies `.env.example` to `.env`, starts the stack with `docker compose up --build -d`, and waits until Keycloak is healthy and the log contains `K12Keyring demo is ready.` It then runs `node sample-app/smoke.js` and `node saml-app/smoke.js` as `demo.student`, checks that ports 8080, 3000, and 3001 are published on `127.0.0.1` only, and always tears the stack down with `docker compose down -v`.
+- `docker-smoke` copies `.env.example` to `.env`, starts the stack with `docker compose up --build -d`, and waits until Keycloak is healthy and the log contains `K12Keyring demo is ready.` It then runs `node sample-app/smoke.js` and `node saml-app/smoke.js` as `demo.student` (and checks that `demo.staff` is stopped at MFA), runs `node keycloak/smoke-security.js` for temporary lockout and event logging, checks that ports 8080, 3000, and 3001 are published on `127.0.0.1` only, and always tears the stack down with `docker compose down -v`.
 - `container-scan` builds the Compose images and scans `keycloak`, `sample-app`, and `saml-app` with Trivy. The job prints HIGH and CRITICAL OS and library CVEs, ignores unfixed findings, and fails only when a CRITICAL finding has a vendor fix.
 
 ## License
